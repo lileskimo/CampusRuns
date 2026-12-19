@@ -1,0 +1,40 @@
+{
+  "name": "campus-runs",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "tsx server/index.ts",
+    "build": "tsc --noEmit && vite build",
+    "start": "tsx server/index.ts --production",
+    "test": "vitest run tests/*.test.ts",
+    "test:e2e": "npm run build && playwright test",
+    "catalogue:import": "tsx scripts/import.ts",
+    "catalogue:login": "tsx scripts/import.ts --login"
+  },
+  "dependencies": {
+    "@fontsource-variable/dm-sans": "^5.3.1",
+    "@fontsource-variable/plus-jakarta-sans": "^5.3.1",
+    "@gsap/react": "^2.1.2",
+    "express": "^5.3.0",
+    "gsap": "^3.15.1",
+    "lucide-react": "^1.94.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "tsx": "^4.23.16",
+    "vite": "^8.4.4"
+  },
+  "devDependencies": {
+    "@modelcontextprotocol/sdk": "^1.32.3",
+    "@playwright/test": "^1.66.1",
+    "@types/express": "^5.0.6",
+    "@types/node": "^22.20.8",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "@types/supertest": "^7.2.1",
+    "prettier": "^3.10.3",
+    "supertest": "^7.3.2",
+    "typescript": "^5.9.3",
+    "vitest": "^5.1.2"
+  }
+}

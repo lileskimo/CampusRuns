@@ -1,0 +1,8 @@
+node_modules/
+dist/
+.env*
+*.log
+test-results/
+playwright-report/
+catalogue.local.json
+catalogue.local.json.tmp
