@@ -12,6 +12,7 @@ import type {
   Draft,
 } from "../shared/types";
 import { campusDate } from "../shared/calendar";
+import { demoBaskets } from "./demo-baskets";
 import { fixtures } from "./catalogue";
 export class Problem extends Error {}
 export function check(condition: unknown, message: string): asserts condition {
@@ -61,7 +62,7 @@ function schedule(
         pickupAt,
         startAt: before(pickupAt, pooledLead + 30),
         pooledCutoffAt: before(pickupAt, pooledLead),
-        pooledMinimumOrders: 4,
+        pooledMinimumPaise: 200_000,
         pooledStatus: "Pooling",
         deliveryPricing: {
           baseThroughPaise: 10_000,
@@ -135,13 +136,18 @@ export class Run {
         available: false,
       });
     }
+    const baskets = demoBaskets(
+      first.restaurantIds
+        .slice(0, 2)
+        .map((id) => data.items.filter((item) => item.restaurantId === id)),
+      first.pooledMinimumPaise,
+    );
     for (const [i, slot] of [first, first, second].entries()) {
       const student = "seed" + i,
         restaurantId = slot.restaurantIds[i % 2];
-      const item = data.items.find((x) => x.restaurantId === restaurantId)!;
       const q = this.quote(student, slot, {
         restaurantId,
-        items: [{ id: item.id, quantity: 1 }],
+        items: baskets[i % 2],
         slotId: slot.id,
       });
       this.add(student, q, "pooled", student);
@@ -168,6 +174,14 @@ export class Run {
     return this.orders.filter(
       (o) => o.slotId === s.id && (!mode || o.deliveryMode === mode),
     );
+  }
+  // Keep the submitted total visible after cutoff, even for a failed run.
+  // No delivery fees, unsubmitted carts or guaranteed bags enter the pool.
+  private poolStats(pool: Order[]) {
+    return {
+      pooledSubtotalPaise: pool.reduce((sum, order) => sum + order.subtotal, 0),
+      studentCount: new Set(pool.map((order) => order.studentId)).size,
+    };
   }
   remaining(s: Slot) {
     return Math.max(
@@ -362,21 +376,32 @@ export class Run {
     return order;
   }
   // A presenter can submit individual synthetic bags to explore an unseeded run.
-  demoOrder(slotId: string, expectedCount: number) {
+  demoOrder(slotId: string, expectedSubtotal: number) {
     const s = this.slot(slotId);
-    const count = this.batch(s, "pooled").length;
-    check(count === expectedCount, "Pool changed. Review the new count.");
-    check(count < s.pooledMinimumOrders, "This pool is already confirmed.");
-    const restaurantId = s.restaurantIds[count % s.restaurantIds.length];
+    const { pooledSubtotalPaise, studentCount } = this.poolStats(
+      this.batch(s, "pooled"),
+    );
+    check(
+      pooledSubtotalPaise === expectedSubtotal,
+      "Pool changed. Review the new amount.",
+    );
+    const gap = s.pooledMinimumPaise - pooledSubtotalPaise;
+    check(gap > 0, "This pool is already confirmed.");
+    const restaurantId = s.restaurantIds[studentCount % s.restaurantIds.length];
     const dish = this.menu(s).find(
       (x) => x.restaurantId === restaurantId && x.available,
     );
     check(dish, "No demo dish available.");
-    const studentId = "demo-" + s.id + "-" + count;
+    // Keep the presenter walkthrough short using group orders of about ₹600.
+    const quantity = Math.min(
+      99,
+      Math.ceil(Math.min(gap, 60_000) / dish.pricePaise),
+    );
+    const studentId = "demo-" + s.id + "-" + studentCount;
     const q = this.quote(studentId, s, {
       slotId,
       restaurantId,
-      items: [{ id: dish.id, quantity: 1 }],
+      items: [{ id: dish.id, quantity }],
     });
     check(!q.pooled.reason, q.pooled.reason);
     this.add(studentId, q, "pooled", studentId);
@@ -404,8 +429,9 @@ export class Run {
           : "Waiting for slot confirmation",
     };
     this.orders.push(o);
+    if (deliveryMode === "guaranteed") return o;
     const pool = this.batch(s, "pooled");
-    if (deliveryMode === "pooled" && pool.length >= s.pooledMinimumOrders) {
+    if (this.poolStats(pool).pooledSubtotalPaise >= s.pooledMinimumPaise) {
       s.pooledStatus = "Confirmed";
       for (const p of pool) p.status = "Confirmed";
     }
@@ -537,7 +563,7 @@ export class Run {
     return {
       ...s,
       booking,
-      count: this.batch(s, "pooled").length,
+      ...this.poolStats(this.batch(s, "pooled")),
       remaining: this.remaining(s),
       menu: this.menu(s),
       trips: this.trips(s),

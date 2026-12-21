@@ -98,6 +98,9 @@ async function walkthrough(p: Page, data = fixtures) {
   await reset(p, data.restaurants.length);
   await layout(p, "home");
   await checkout(p, 8, pizza.name);
+  const imported = data.restaurants[0].name === "La Pino'z Pizza";
+  await visible(p, imported ? "₹1,731 / ₹2,000" : "₹1,642 / ₹2,000");
+  await visible(p, "2 students joined");
   await visible(p, "₹15 up to ₹100, rising to a ₹150 cap at ₹2,000");
   await visible(p, "₹150 up to ₹100, rising to a ₹200 cap at ₹2,000");
   await visible(p, "Save ₹" + (pizzaGuarantee - pooled()) + " vs guaranteed");
@@ -106,15 +109,20 @@ async function walkthrough(p: Page, data = fixtures) {
   await layout(p, "checkout");
   await btn(p, "Place order").click();
   await visible(p, "Waiting for slot confirmation");
-  await visible(p, "3 of 4");
+  await visible(p, "3 students joined");
+  await visible(p, imported ? "₹1,820 / ₹2,000" : "₹1,831 / ₹2,000");
+  await visible(p, imported ? "₹180 more to confirm" : "₹169 more to confirm");
   await visible(p, "Order CR1004");
   await expect(p.locator(".fill")).toHaveCSS(
     "transform",
-    "matrix(0.75, 0, 0, 1, 0, 0)",
+    imported ? "matrix(0.91, 0, 0, 1, 0, 0)" : "matrix(0.9155, 0, 0, 1, 0, 0)",
   );
   await switchUser(p, "B");
-  await book(p, 8, rice.name);
-  await visible(p, "4 of 4");
+  await checkout(p, 8, rice.name);
+  await visible(p, "Your pooled order would confirm this run");
+  await btn(p, "Place order").click();
+  await visible(p, "4 students joined");
+  await visible(p, "₹2,000 / ₹2,000");
   await visible(p, "Confirmed");
   await visible(p, "Order CR1005");
   await expect(p.locator(".fill")).toHaveCSS(
@@ -140,10 +148,12 @@ async function walkthrough(p: Page, data = fixtures) {
   await jump(p, "Next Friday");
   await switchUser(p, "A");
   await book(p, 15, pizza.name);
-  await visible(p, "2 of 4");
+  await visible(p, "2 students joined");
+  await visible(p, imported ? "₹1,100 / ₹2,000" : "₹1,005 / ₹2,000");
   await switchUser(p, "B");
   await book(p, 15, second.name, true);
-  await visible(p, "2 of 4");
+  await visible(p, "2 students joined");
+  await visible(p, imported ? "₹1,100 / ₹2,000" : "₹1,005 / ₹2,000");
   await visible(p, "Guaranteed for Friday at 6:00 pm");
   await visible(p, "₹" + guaranteed(second.pricePaise));
   await link(p, "Run fulfilment").click();
@@ -153,6 +163,7 @@ async function walkthrough(p: Page, data = fixtures) {
   await expect(p.locator(".bag")).toHaveText(["CR1007 · Guaranteed"]);
   await btn(p, "Student A · CR1006").click();
   await visible(p, "Slot cancelled · You weren’t charged.");
+  await visible(p, imported ? "₹900 short at cutoff" : "₹995 short at cutoff");
   await layout(p, "cancel");
   await link(p, "Switch to guaranteed").click();
   await visible(p, "Confirm replacement · " + price(pizzaGuarantee));
@@ -166,6 +177,8 @@ async function walkthrough(p: Page, data = fixtures) {
   await layout(p, "recovery");
   await btn(p, "Confirm replacement").click();
   await visible(p, "Order CR1008");
+  await visible(p, "1 student joined");
+  await visible(p, price(10) + " / ₹2,000");
   await link(p, "View original").click();
   await visible(p, "Slot cancelled · You weren’t charged.");
   await visible(p, "View replacement · CR1008");
@@ -367,7 +380,7 @@ async function serveLocal(
 }
 async function isolated(page: Page, exercise: (run: Run) => Promise<void>) {
   const run = new Run(undefined, recordingClock);
-  run.slot("2027-01-08-18").pooledMinimumOrders = 3;
+  run.slot("2027-01-08-18").pooledMinimumPaise = 180_000;
   run.slot("2027-01-15-18").guaranteedRestaurantIds = ["r1"];
   await serveLocal(
     page,
@@ -516,7 +529,7 @@ test("production build co-loads an eligible guarantee exactly once", async ({
     await expect(p.locator(".bag").filter({ hasText: "CR1005" })).toHaveCount(
       1,
     );
-    await visible(p, "3 of 3");
+    await visible(p, "3 students joined");
     await btn(p, "Student B · CR1005").click();
     await visible(p, "Guaranteed for Friday at 6:00 pm");
     await visible(p, "₹152");
@@ -576,7 +589,8 @@ test("open A receipt updates across tabs as B confirms the pool and advances tim
   await book(b, 8, "Chicken Biryani");
   await a.bringToFront();
   await visible(a, "Confirmed");
-  await visible(a, "4 of 4");
+  await visible(a, "4 students joined");
+  await visible(a, "₹2,050 / ₹2,000");
   await visible(a, "Order CR1004");
   await expect(a.locator("main")).not.toContainText("CR1005");
   await b.bringToFront();
@@ -629,7 +643,7 @@ test("food first, weekend pickup grid, overnight cutoffs and distinct slots for 
     .selectOption("2027-01-09-2");
   for (let i = 2; i <= 4; i++) {
     await btn(p, "Add demo pooled order").click();
-    await visible(p, i + " of 4");
+    await visible(p, i + " students joined");
   }
   await btn(p, "Pooled cutoff").click();
   await visible(p, "Sat, 9 Jan · 12:00 am IST");

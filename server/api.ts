@@ -113,7 +113,7 @@ export function api(
   });
   app.post("/api/demo-order", ({ body }, res) => {
     const { run, student } = res.locals;
-    run.demoOrder(body.slotId, body.count);
+    run.demoOrder(body.slotId, body.pooledSubtotalPaise);
     sendState(res, run.state(student));
   });
   app.post("/api/clock", ({ body }, res) => {

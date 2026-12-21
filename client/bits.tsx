@@ -118,24 +118,35 @@ export function Modal({
     </dialog>
   );
 }
-export function Progress({ s, previous }: { s: Summary; previous?: number }) {
+export function Progress({
+  s,
+  previous,
+  checkout = false,
+}: {
+  s: Summary;
+  previous?: number;
+  checkout?: boolean;
+}) {
+  const amount = s.pooledSubtotalPaise;
+  const target = s.pooledMinimumPaise;
+  const gap = target - amount;
   const ref = useRef<HTMLDivElement>(null);
-  const old = useRef(previous ?? s.count);
+  const old = useRef(previous ?? amount);
   useGSAP(
     () => {
       const from = old.current;
-      old.current = s.count;
-      if (!motion() || from === s.count) return;
+      old.current = amount;
+      if (!motion() || from === amount) return;
       gsap.fromTo(
         ".fill",
-        { scaleX: Math.min(from / s.pooledMinimumOrders, 1) },
+        { scaleX: Math.min(from / target, 1) },
         {
-          scaleX: Math.min(s.count / s.pooledMinimumOrders, 1),
+          scaleX: Math.min(amount / target, 1),
           duration: 0.34,
           ease: "power2.out",
         },
       );
-      if (from < s.pooledMinimumOrders && s.pooledStatus === "Confirmed")
+      if (from < target && s.pooledStatus === "Confirmed")
         gsap.fromTo(
           ".badge",
           { scale: 1.13 },
@@ -144,15 +155,19 @@ export function Progress({ s, previous }: { s: Summary; previous?: number }) {
     },
     {
       scope: ref,
-      dependencies: [s.count, s.pooledStatus],
+      dependencies: [amount, target, s.pooledStatus],
       revertOnUpdate: true,
     },
   );
   const closed = s.pooledStatus === "Cancelled";
   return (
     <div ref={ref} className="progress">
-      <div className="between">
-        <strong className="time">{time(s.pickupAt)}</strong>
+      <div className="between wrap">
+        {checkout ? (
+          <h2>Delivery options</h2>
+        ) : (
+          <strong className="time">{time(s.pickupAt)}</strong>
+        )}
         <span
           className={
             "badge " +
@@ -163,37 +178,45 @@ export function Progress({ s, previous }: { s: Summary; previous?: number }) {
           {closed ? "Pool cancelled" : s.pooledStatus}
         </span>
       </div>
-      <div className="row progressline">
-        <Users size={17} />
+      <div className="between wrap progressline" aria-live="polite">
         <span>
           <b>
-            {s.count} of {s.pooledMinimumOrders}
+            {money(amount)} / {money(target)}
           </b>{" "}
-          pooled orders <span className="muted">· demo minimum</span>
+          pooled
+        </span>
+        <span className="row muted">
+          <Users size={16} aria-hidden />
+          {s.studentCount} {s.studentCount === 1 ? "student" : "students"}{" "}
+          joined
         </span>
       </div>
       <div
         className="track"
         role="progressbar"
-        aria-label="Pooled orders"
-        aria-valuenow={Math.min(s.pooledMinimumOrders, s.count)}
-        aria-valuemax={s.pooledMinimumOrders}
+        aria-label="Pooled food value"
+        aria-valuemin={0}
+        aria-valuenow={Math.min(target, amount) / 100}
+        aria-valuemax={target / 100}
+        aria-valuetext={money(amount) + " pooled toward " + money(target)}
       >
         <div
           className={
-            "fill " +
-            (closed
-              ? "failed"
-              : s.count >= s.pooledMinimumOrders
-                ? "success"
-                : "")
+            "fill " + (closed ? "failed" : amount >= target ? "success" : "")
           }
           style={{
-            transform:
-              "scaleX(" + Math.min(1, s.count / s.pooledMinimumOrders) + ")",
+            transform: "scaleX(" + Math.min(1, amount / target) + ")",
           }}
         />
       </div>
+      <small className="pool-gap">
+        {closed
+          ? money(gap) + " short at cutoff"
+          : gap > 0
+            ? money(gap) + " more to confirm"
+            : "Minimum reached"}{" "}
+        · Demo pool
+      </small>
     </div>
   );
 }

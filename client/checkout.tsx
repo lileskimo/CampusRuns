@@ -5,6 +5,7 @@ import { Users, ShieldCheck, Minus, Plus, ArrowRight } from "lucide-react";
 import type { State, Item, Mode, Order, Quote, Summary } from "../shared/types";
 import {
   Back,
+  Progress,
   modeLabel,
   stamp,
   time,
@@ -130,6 +131,22 @@ export function resumeChoice(state: State) {
     quotes.find((x) => !x.guaranteed.reason);
   return { quote, mode: quote?.pooled.reason ? "guaranteed" : "pooled" };
 }
+function poolExplanation(s: Summary, q: Quote) {
+  const cutoff = time(s.pooledCutoffAt);
+  if (s.pooledStatus === "Cancelled")
+    return "This pool missed the food minimum at cutoff.";
+  if (s.pooledStatus !== "Pooling")
+    return q.pooled.reason
+      ? "This pool has confirmed."
+      : `This run is confirmed. Order by ${cutoff}.`;
+  if (
+    !q.pooled.reason &&
+    s.pooledSubtotalPaise + q.subtotal >= s.pooledMinimumPaise
+  )
+    return `Your pooled order would confirm this run. Order by ${cutoff}.`;
+  return `Confirms when pooled food reaches ${money(s.pooledMinimumPaise)} by ${cutoff}. If the pool falls short, your order is cancelled at no charge.`;
+}
+
 export function Checkout({
   state,
   s,
@@ -244,11 +261,7 @@ export function Checkout({
           />
         </section>
         <section className="stack">
-          <h2>Delivery options</h2>
-          <small className="poolinfo">
-            {s.count} of {s.pooledMinimumOrders} pooled orders · demo minimum ·{" "}
-            {s.pooledStatus === "Cancelled" ? "Pool cancelled" : s.pooledStatus}
-          </small>
+          <Progress key={s.id} s={s} checkout />
           <fieldset aria-label="Delivery options" className="stack small">
             {(["pooled", "guaranteed"] as const).map((m) => {
               const pooled = m === "pooled",
@@ -277,15 +290,7 @@ export function Checkout({
                     </div>
                     <p>
                       {pooled
-                        ? s.pooledStatus === "Confirmed"
-                          ? "This run is confirmed. Order by " +
-                            time(s.pooledCutoffAt) +
-                            "."
-                          : "Confirms at " +
-                            s.pooledMinimumOrders +
-                            " pooled orders by " +
-                            time(s.pooledCutoffAt) +
-                            ". If the pool falls short, your order is cancelled at no charge."
+                        ? poolExplanation(s, q)
                         : "Once confirmed, your " +
                           time(s.pickupAt) +
                           " pickup is secured even if the pool falls short. Book by " +

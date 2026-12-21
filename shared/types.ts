@@ -29,7 +29,7 @@ export type Slot = {
   pickupAt: string;
   startAt: string;
   pooledCutoffAt: string;
-  pooledMinimumOrders: number;
+  pooledMinimumPaise: number;
   deliveryPricing: {
     baseThroughPaise: number;
     capAtPaise: number;
@@ -83,7 +83,8 @@ export type Trip = {
   status: "Planned" | "Ready for pickup";
 };
 export type Summary = Slot & {
-  count: number;
+  pooledSubtotalPaise: number;
+  studentCount: number;
   remaining: number;
   menu: Item[];
   trips: Trip[];

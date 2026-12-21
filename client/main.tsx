@@ -148,7 +148,7 @@ function App() {
   const active = useRef(sessionStorage.student === "B" ? "B" : "A");
   const epoch = useRef(sessionStorage.generation || "");
   const seq = useRef(0);
-  const prior = useRef<{ id: string; n: number } | null>(null);
+  const prior = useRef<{ id: string; amount: number } | null>(null);
   const retry = useRef({ quote: "", key: "" });
   const apply = (d: State, force = false) => {
     if (epoch.current && d.generation !== epoch.current) {
@@ -307,7 +307,7 @@ function App() {
     const quote = q[mode].quoteId;
     if (retry.current.quote !== quote)
       retry.current = { quote, key: crypto.randomUUID() };
-    prior.current = { id: s.id, n: s.count };
+    prior.current = { id: s.id, amount: s.pooledSubtotalPaise };
     void mutate(
       "orders",
       { draft, slotId: s.id, mode, key: retry.current.key, quoteId: quote },
@@ -777,7 +777,7 @@ function App() {
   function detail(o: Order) {
     const t = slot(o.slotId)!;
     const cancelled = o.status === "Cancelled";
-    const previous = prior.current?.id === t.id ? prior.current.n : undefined;
+    const previous = prior.current?.id === t.id ? prior.current.amount : undefined;
     return (
       <div className="stack">
         <Back to="orders" label="My Orders" />
@@ -810,30 +810,26 @@ function App() {
                 {status(o, t)}
               </h2>
               <div>
-                <b>
-                  {date(t)}
-                  {cancelled ? " · " + time(t.pickupAt) : ""}
-                </b>
+                <b>{date(t)}</b>
                 <Pickup s={t} />
               </div>
+              <Progress key={t.id} s={t} previous={previous} />
               {cancelled ? (
                 <p>
-                  Your pooled order was cancelled because the run missed the
-                  demo minimum. Guaranteed orders for this time still go ahead.
+                  Your pooled order was cancelled because the pool fell short of{" "}
+                  {money(t.pooledMinimumPaise)} in food orders. Guaranteed
+                  orders for this time still go ahead.
                 </p>
               ) : (
-                <>
-                  <Progress s={t} previous={previous} />
-                  <small>
-                    {o.deliveryMode === "guaranteed"
-                      ? "Your guarantee is independent of pooled demand."
-                      : o.status === "Waiting for slot confirmation"
-                        ? "We’ll confirm by " +
-                          time(t.pooledCutoffAt) +
-                          " or cancel at no charge."
-                        : "Your bag is part of the shared campus trip."}
-                  </small>
-                </>
+                <small>
+                  {o.deliveryMode === "guaranteed"
+                    ? "Your guarantee is independent of pooled demand."
+                    : o.status === "Waiting for slot confirmation"
+                      ? "We’ll confirm by " +
+                        time(t.pooledCutoffAt) +
+                        " or cancel at no charge."
+                      : "Your bag is part of the shared campus trip."}
+                </small>
               )}
             </div>
             {cancelled && recovery(o)}
@@ -874,7 +870,7 @@ function App() {
               <h3>
                 {date(t)} · {t.campusName}
               </h3>
-              <Progress s={t} />
+              <Progress key={t.id} s={t} />
               <small>
                 {now >= t.pooledCutoffAt
                   ? "Pool closed"
@@ -912,14 +908,14 @@ function App() {
               </div>
               {jumps(t)}
               <div className="between wrap">
-                {now < t.pooledCutoffAt && t.count < t.pooledMinimumOrders && (
+                {now < t.pooledCutoffAt && t.pooledStatus === "Pooling" && (
                   <button
                     className="link"
                     disabled={busy}
                     onClick={() =>
                       void mutate("demo-order", {
                         slotId: t.id,
-                        count: t.count,
+                        pooledSubtotalPaise: t.pooledSubtotalPaise,
                       })
                     }
                   >
@@ -1141,10 +1137,11 @@ function App() {
             Pooled delivery
           </h3>
           <p>
-            {deliveryPriceLabel(current.deliveryPricing, "pooled")}. Four
-            independent orders unlock one trip across nearby restaurants.
-            The pool closes two hours before pickup. If fewer than four orders
-            join, your order is cancelled at no charge.
+            {deliveryPriceLabel(current.deliveryPricing, "pooled")}. A trip
+            confirms as soon as pooled food orders reach{" "}
+            {money(current.pooledMinimumPaise)}, even from one student. Delivery
+            fees and guaranteed orders are excluded. If the pool falls short two
+            hours before pickup, your order is cancelled at no charge.
           </p>
           <h3 className="row">
             <ShieldCheck />

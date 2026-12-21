@@ -1,7 +1,7 @@
 import { campusDate } from "../shared/calendar";
 import { CalendarDays, Clock3, ChevronDown } from "lucide-react";
 import type { Summary, State, Mode, Draft } from "../shared/types";
-import { day, date, time, weekday, Pickup } from "./bits";
+import { day, date, time, weekday, Pickup, money } from "./bits";
 
 export function PickupPicker({
   state,
@@ -110,7 +110,7 @@ export function PickupPicker({
                       ? "Pooled only"
                       : x.pooledStatus === "Confirmed"
                         ? "Confirmed"
-                        : x.count + "/" + x.pooledMinimumOrders + " pooled";
+                        : money(x.pooledSubtotalPaise) + " pooled";
           return (
             <button
               type="button"

@@ -121,14 +121,24 @@ describe("Campus Runs", () => {
       s = r.slot("2027-01-08-18");
     cart(r, "A", "2027-01-08-18", "i0");
     const b = body(r, "A", "2027-01-08-18");
-    expect(r.summary("A", s).count).toBe(2);
+    expect(r.summary("A", s)).toMatchObject({
+      studentCount: 2,
+      pooledSubtotalPaise: 164_200,
+    });
     const a = r.submit("A", b);
     expect(r.submit("A", b)).toBe(a);
-    expect(r.summary("A", s).count).toBe(3);
+    expect(r.summary("A", s)).toMatchObject({
+      studentCount: 3,
+      pooledSubtotalPaise: 183_100,
+    });
     expect(a.status).toBe("Waiting for slot confirmation");
     const other = book(r, "B", "2027-01-08-18", "i1");
     expect(a.id).not.toBe(other.id);
     expect(a.status).toBe("Confirmed");
+    expect(r.summary("A", s)).toMatchObject({
+      studentCount: 4,
+      pooledSubtotalPaise: 200_000,
+    });
     expect(r.state("A").orders).toEqual([a]);
     expect(r.state("B").orders).toEqual([other]);
     expect(() => book(r, "A", "2027-01-08-18", "i0", "guaranteed")).toThrow(
@@ -144,12 +154,9 @@ describe("Campus Runs", () => {
   });
   it("keeps the guarantee after failure and previews both options without charging", () => {
     const { r, s, p, g } = failed();
-    expect([g.fee, g.status, r.summary("B", s).count, p.status]).toEqual([
-      15200,
-      "Confirmed",
-      2,
-      "Cancelled",
-    ]);
+    expect([g.fee, g.status, r.summary("B", s).studentCount, p.status]).toEqual(
+      [15200, "Confirmed", 2, "Cancelled"],
+    );
     expect(r.trips(s)[0].orderIds).toEqual([g.id]);
     expect(r.remaining(s)).toBe(1);
     const q = r.preview("A", p.id).quotes;
@@ -165,6 +172,14 @@ describe("Campus Runs", () => {
     const alt = body(r, "A", "2027-01-15-18", "guaranteed", p.id);
     const rep = r.submit("A", b);
     expect(rep.replacementForOrderId).toBe(p.id);
+    expect(r.summary("A", s)).toMatchObject({
+      studentCount: 2,
+      pooledSubtotalPaise: 100_500,
+    });
+    expect(r.summary("A", r.slot(rep.slotId))).toMatchObject({
+      studentCount: 1,
+      pooledSubtotalPaise: 19_900,
+    });
     expect(p).toMatchObject({ fee: 2100, total: 21000 });
     expect(rep).toMatchObject({ fee: 2200, total: 22100 });
     expect(r.submit("A", b)).toBe(rep);
@@ -258,7 +273,7 @@ describe("Campus Runs", () => {
     (spare) => {
       const r = new Run(undefined, recordingClock),
         s = r.slot("2027-01-08-18");
-      s.pooledMinimumOrders = 3;
+      s.pooledMinimumPaise = 180_000;
       s.carryingCapacity = spare ? 4 : 3;
       book(r, "A", "2027-01-08-18", "i0");
       const g = book(r, "B", "2027-01-08-18", "i1", "guaranteed");
@@ -270,7 +285,7 @@ describe("Campus Runs", () => {
           .flatMap((x) => x.orderIds)
           .filter((x) => x === g.id),
       ).toHaveLength(1);
-      expect([g.fee, g.status, r.summary("B", s).count]).toEqual([
+      expect([g.fee, g.status, r.summary("B", s).studentCount]).toEqual([
         15200,
         "Confirmed",
         3,
@@ -280,13 +295,13 @@ describe("Campus Runs", () => {
   it("never co-loads after freeze and accepts further pooled orders before cutoff", () => {
     const r = new Run(undefined, recordingClock),
       s = r.slot("2027-01-15-18");
-    s.pooledMinimumOrders = 2;
+    s.pooledMinimumPaise = 100_000;
     book(r, "A", "2027-01-15-18", "i0");
     r.advance(s.pooledCutoffAt);
     const g = book(r, "B", "2027-01-15-18", "i0", "guaranteed");
     expect(r.trips(s)[1].orderIds).toEqual([g.id]);
     const t = r.slot("2027-01-22-18");
-    t.pooledMinimumOrders = 1;
+    t.pooledMinimumPaise = 16_900;
     book(r, "A", "2027-01-22-18", "i1");
     expect(book(r, "B", "2027-01-22-18", "i0").status).toBe("Confirmed");
   });
@@ -416,4 +431,69 @@ it("omits unchanged polls only for the same generation, student and revision", a
     .get("/api/state?student=A")
     .set("X-Campus-Version", tag)
     .expect(200);
+});
+
+it("confirms on one ₹2,000 food order, accepts excess value and counts each student once", () => {
+  const r = new Run(undefined, recordingClock);
+  const s = r.slot("2027-01-09-18");
+  r.overrides.set(s.id + "/i0", { pricePaise: 20_000 });
+  r.edit("A", "cart", 0, {
+    slotId: s.id,
+    restaurantId: "r0",
+    items: [{ id: "i0", quantity: 10 }],
+  });
+  const req = body(r, "A", s.id);
+  expect(r.summary("A", s)).toMatchObject({
+    studentCount: 0,
+    pooledSubtotalPaise: 0,
+  });
+  const order = r.submit("A", req);
+  expect(order.status).toBe("Confirmed");
+  expect(r.submit("A", req)).toBe(order);
+  expect(r.summary("A", s)).toMatchObject({
+    studentCount: 1,
+    pooledSubtotalPaise: 200_000,
+    pooledStatus: "Confirmed",
+  });
+  book(r, "B", s.id, "i1");
+  expect(r.summary("A", s)).toMatchObject({
+    studentCount: 2,
+    pooledSubtotalPaise: 216_900,
+  });
+});
+
+it("four students, delivery fees and rounding cannot tip a pool one paise short", () => {
+  const r = new Run(undefined, recordingClock);
+  const s = r.slot(r.walkthrough.first);
+  const a = book(r, "A", s.id, "i0");
+  r.overrides.set(s.id + "/i1", { pricePaise: 16_899 });
+  const b = book(r, "B", s.id, "i1");
+  expect(r.summary("A", s)).toMatchObject({
+    studentCount: 4,
+    pooledSubtotalPaise: 199_999,
+    pooledStatus: "Pooling",
+  });
+  r.advance(s.pooledCutoffAt);
+  expect([a.status, b.status]).toEqual(["Cancelled", "Cancelled"]);
+  expect(r.summary("A", s)).toMatchObject({
+    studentCount: 4,
+    pooledSubtotalPaise: 199_999,
+    pooledStatus: "Cancelled",
+  });
+});
+
+it("a guaranteed order does not close the monetary gap or add a pooled student", () => {
+  const r = new Run(undefined, recordingClock);
+  const s = r.slot("2027-01-09-18");
+  r.overrides.set(s.id + "/i0", { pricePaise: 190_000 });
+  const a = book(r, "A", s.id, "i0");
+  const b = book(r, "B", s.id, "i1", "guaranteed");
+  expect(r.summary("A", s)).toMatchObject({
+    studentCount: 1,
+    pooledSubtotalPaise: 190_000,
+    pooledStatus: "Pooling",
+  });
+  r.advance(s.pooledCutoffAt);
+  expect([a.status, b.status]).toEqual(["Cancelled", "Confirmed"]);
+  expect(r.trips(s)[0].orderIds).toEqual([b.id]);
 });

@@ -87,7 +87,8 @@ test("the menu, cart, submitted quote, receipt and trip agree for a multi-item o
   expect(await read<Order[]>(p, "orders", "B")).toEqual([]);
   expect((await read<Draft>(p, "quotes/cart")).cart.items).toEqual([]);
   const slot = await read<Summary>(p, "slots/2027-01-22-18");
-  expect(slot.count).toBe(prior.count);
+  expect(slot.studentCount).toBe(prior.studentCount);
+  expect(slot.pooledSubtotalPaise).toBe(prior.pooledSubtotalPaise);
   expect(slot.remaining).toBe(prior.remaining - 1);
   const trips = await read<Trip[]>(p, "slots/2027-01-22-18/trips");
   expect(trips).toMatchObject([
@@ -234,7 +235,7 @@ test("a stale cart edit is rejected and the winning quantities and prices are re
   await p.reload();
   await expect(p.locator(".qty")).toHaveText("3");
   expect((await read<Draft>(p, "quotes/cart")).version).toBe(version + 1);
-  expect((await read<Summary>(p, "slots/2027-01-08-18")).count).toBe(2);
+  expect((await read<Summary>(p, "slots/2027-01-08-18")).studentCount).toBe(2);
   expect(await read<Order[]>(p, "orders")).toEqual([]);
 });
 
