@@ -86,6 +86,11 @@ async function pick(reader: Reader, choice: Choice): Promise<Picked> {
   return {
     outlet,
     dishes,
+    discovery: {
+      query: choice.query,
+      dishQueries: choice.dishQueries,
+      pages: choice.pages,
+    },
     rupees: choice.rupees,
     source: choice.dishQueries?.length ? "search_menu" : "get_restaurant_menu",
   };
@@ -107,7 +112,10 @@ export async function run(reader: Reader, command: string) {
       "ID, dish, raw price, stock, variants, addons, required minimums, veg, displayed price",
     );
     for (const i of items) {
-      const line = lines.find((l) => l.includes(i.name) && l.includes(i.menu_item_id ?? i.id ?? "")) ?? lines.find((l) => l.includes(i.name));
+      const line =
+        lines.find(
+          (l) => l.includes(i.name) && l.includes(i.menu_item_id ?? i.id ?? ""),
+        ) ?? lines.find((l) => l.includes(i.name));
       console.log(
         i.id ?? i.menu_item_id,
         i.name,
@@ -115,7 +123,7 @@ export async function run(reader: Reader, command: string) {
         i.inStock,
         i.hasVariants,
         i.hasAddons,
-        i.addons?.map(group=>group.minAddons).join("/") ?? "-",
+        i.addons?.map((group) => group.minAddons).join("/") ?? "-",
         i.isVeg,
         line?.match(/(?:₹|INR\s*|Rs\.\s*)\s*[\d,]+(?:\.\d{1,2})?/i)?.[0] ?? "",
       );
@@ -123,12 +131,10 @@ export async function run(reader: Reader, command: string) {
     console.log("More pages", more);
   } else if (action === "save") {
     const choices: Choice[] = JSON.parse(command.slice(5));
-    if (choices.length !== 2) throw Error();
-    await save(
-      [await pick(reader, choices[0]), await pick(reader, choices[1])],
-      reader.origin,
-      reader.location,
-    );
+    if (choices.length < 2) throw Error();
+    const list: Picked[] = [];
+    for (const choice of choices) list.push(await pick(reader, choice));
+    await save(list, reader.origin, reader.location);
     return true;
   } else
     console.log(

@@ -1,4 +1,6 @@
-import { writeFile, rename } from "node:fs/promises";
+import { writeFile, rename, readFile } from "node:fs/promises";
+import { localPhoto } from "../server/catalogue";
+import { downloadPhoto, imageSource } from "./photos";
 import type { Item, Restaurant } from "../shared/types";
 
 export type Outlet = {
@@ -11,6 +13,7 @@ export type Outlet = {
   isOpen?: boolean;
 };
 export type Dish = {
+  imageUrl?: string;
   id?: string;
   menu_item_id?: string;
   restaurant_id?: string;
@@ -26,9 +29,11 @@ export type Dish = {
 };
 export type Picked = {
   outlet: Outlet;
+  menuFetched?: string;
   dishes: Dish[];
   rupees: number;
   source: "get_restaurant_menu" | "search_menu";
+  discovery?: { query: string; dishQueries?: string[]; pages?: number[] };
 };
 
 function requireValue(condition: unknown, message: string): asserts condition {
@@ -43,8 +48,9 @@ export function normalize(pair: Picked[], fetched: string) {
   const restaurants: Restaurant[] = [];
   const menus: Item[][] = [];
   requireValue(
-    pair.length === 2 && pair[0].outlet.id !== pair[1].outlet.id,
-    "Choose two distinct outlets.",
+    pair.length >= 2 &&
+      new Set(pair.map((p) => p.outlet.id)).size === pair.length,
+    "Choose at least two distinct outlets.",
   );
   for (const [index, { outlet, dishes, rupees }] of pair.entries()) {
     const area = outlet.areaName?.trim();
@@ -62,12 +68,18 @@ export function normalize(pair: Picked[], fetched: string) {
     const restaurantId = "r" + index;
     restaurants.push({
       id: restaurantId,
-      name: outlet.name,
+      // Sponsored search results append a placement marker to the outlet name.
+      name: outlet.name.replace(/\s+\(Ad\)$/, ""),
       neighbourhood: area,
       swiggyRestaurantId: outlet.id,
-      source: "Swiggy Food MCP catalogue · fetched " + fetched,
+      source:
+        "Swiggy Food MCP catalogue · fetched " +
+        (pair[index].menuFetched ?? fetched),
     });
-    requireValue(dishes.length >= 3, "Choose three dishes per restaurant.");
+    requireValue(
+      dishes.length >= 3,
+      "Choose at least three dishes per restaurant.",
+    );
     const expected = Math.round(rupees * 100);
     const multiplier = [1, 100].find(
       (m) => Math.round(Number(dishes[0].price) * m) === expected,
@@ -99,10 +111,13 @@ export function normalize(pair: Picked[], fetched: string) {
         );
         ids.add(swiggyItemId);
         return {
-          id: "i" + (i * 2 + index),
+          id: "i" + (i * pair.length + index),
           swiggyItemId,
           restaurantId,
-          name: d.name,
+          name: d.name
+            .trim()
+            .replace(/\s*\(\s*/g, " (")
+            .replace(/\s+/g, " "),
           pricePaise,
           available: true,
           veg: d.isVeg,
@@ -119,16 +134,64 @@ export async function save(
   pair: Picked[],
   origin: string,
   location: { latitude: number; longitude: number },
-) {
-  const fetched = new Date().toLocaleDateString("sv-SE", {
+  fetched = new Date().toLocaleDateString("sv-SE", {
     timeZone: "Asia/Kolkata",
-  });
+  }),
+) {
   const catalogue = normalize(pair, fetched);
+  const photos: Record<string, string> = {};
+  const cache = new Map<string, string>();
+  try {
+    const previous = JSON.parse(await readFile("catalogue.local.json", "utf8"));
+    for (const item of previous.items as Item[]) {
+      const photo = localPhoto(item.photo);
+      const url = imageSource(previous.photos?.[item.id]);
+      if (photo && url) cache.set(url, photo);
+    }
+  } catch {
+    // First import, or no usable photo cache.
+  }
+  const queue = catalogue.items.slice();
+  // Local IDs interleave the menus, even if the menus have different lengths.
+  async function worker() {
+    for (let item = queue.shift(); item; item = queue.shift()) {
+      const restaurant = pair[Number(item.restaurantId.slice(1))];
+      const dish = restaurant.dishes.find(
+        (d) => (d.menu_item_id ?? d.id) === item!.swiggyItemId,
+      );
+      const url = imageSource(dish?.imageUrl);
+      if (!url) continue;
+      try {
+        item.photo = cache.get(url) ?? (await downloadPhoto(url));
+        if (item.photo) photos[item.id] = url;
+      } catch {
+        console.warn("Photo unavailable for", item.id);
+      }
+    }
+  }
+  await Promise.all([worker(), worker(), worker()]);
+  console.log(Object.keys(photos).length, "verified dish photos cached");
   const snapshot = {
+    photos,
     origin,
     fetched,
     location,
     tools: ["search_restaurants", ...new Set(pair.map((p) => p.source))],
+    choices: pair.map(({ outlet, rupees, dishes, discovery }) => ({
+      id: outlet.id,
+      query: discovery?.query,
+      dishQueries: discovery?.dishQueries,
+      pages: discovery?.pages,
+      items: dishes.map((d) => d.menu_item_id ?? d.id),
+      rupees,
+    })),
+    checks: pair.map(({ outlet, rupees, menuFetched }) => ({
+      menuFetched: menuFetched ?? fetched,
+      restaurantId: outlet.id,
+      distanceKm: outlet.distanceKm,
+      availabilityStatus: outlet.availabilityStatus,
+      firstItemRupees: rupees,
+    })),
     ...catalogue,
   };
   await writeFile(

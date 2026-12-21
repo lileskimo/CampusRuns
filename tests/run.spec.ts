@@ -1,12 +1,15 @@
 import { test, expect, type Page } from "@playwright/test";
+import { existsSync } from "node:fs";
+import { catalogue, fixtures } from "../server/catalogue";
+import { readOffline } from "../server/hosted";
 const link = (p: Page, name: string | RegExp) => p.getByRole("link", { name });
 const btn = (p: Page, name: string | RegExp) => p.getByRole("button", { name });
 const visible = (p: Page, text: string | RegExp) =>
   expect(p.getByText(text).filter({ visible: true }).first()).toBeVisible();
-async function reset(p: Page) {
+async function reset(p: Page, count = 2) {
   await btn(p, "Demo controls").click();
   await p.getByRole("dialog").getByText("Reset demo").click();
-  await expect(p.locator(".venue")).toHaveCount(2);
+  await expect(p.locator(".venue")).toHaveCount(count);
   await expect(btn(p, "Student A")).toBeVisible();
 }
 async function switchUser(p: Page, id: string) {
@@ -31,11 +34,15 @@ async function checkout(
   guaranteed = false,
 ) {
   if (day === 8 && dish === "Margherita") await layout(p, "restaurants");
-  await link(
-    p,
-    dish.includes("Biryani") ? "The Biryani Pot" : "Blue City Pizza",
-  ).click();
-  await btn(p, "Add " + dish).click();
+  const venue = await p
+    .locator(".quick-dish")
+    .filter({
+      has: p.getByRole("heading", { name: dish, exact: true }),
+    })
+    .locator("small")
+    .innerText();
+  await link(p, venue).click();
+  await p.getByRole("button", { name: "Add " + dish, exact: true }).click();
   if (day === 8 && dish === "Margherita") await layout(p, "menu");
   await link(p, "Checkout").click();
   await expect(p.getByRole("radio")).toHaveCount(2);
@@ -73,12 +80,19 @@ async function layout(p: Page, key: string) {
     fullPage: true,
   });
 }
-async function walkthrough(p: Page) {
-  await reset(p);
+async function walkthrough(p: Page, data = fixtures) {
+  const pizza = data.items.find((i) => i.restaurantId === "r0")!;
+  const [rice, second] = data.items.filter((i) => i.restaurantId === "r1");
+  const price = (extra: number) =>
+    "₹" +
+    (pizza.pricePaise / 100 + extra).toLocaleString("en-IN", {
+      maximumFractionDigits: 2,
+    });
+  await reset(p, data.restaurants.length);
   await layout(p, "home");
-  await checkout(p, 8, "Margherita");
-  await visible(p, "₹214 total");
-  await visible(p, "₹338 total");
+  await checkout(p, 8, pizza.name);
+  await visible(p, price(25) + " total");
+  await visible(p, price(149) + " total");
   await layout(p, "checkout");
   await btn(p, "Place order").click();
   await visible(p, "Waiting for slot confirmation");
@@ -89,7 +103,7 @@ async function walkthrough(p: Page) {
     "matrix(0.75, 0, 0, 1, 0, 0)",
   );
   await switchUser(p, "B");
-  await book(p, 8, "Veg Biryani");
+  await book(p, 8, rice.name);
   await visible(p, "4 of 4");
   await visible(p, "Confirmed");
   await visible(p, "Order CR1005");
@@ -115,10 +129,10 @@ async function walkthrough(p: Page) {
   await visible(p, "Your food is ready for pickup");
   await jump(p, "Next Friday");
   await switchUser(p, "A");
-  await book(p, 15, "Margherita");
+  await book(p, 15, pizza.name);
   await visible(p, "2 of 4");
   await switchUser(p, "B");
-  await book(p, 15, "Chicken Biryani", true);
+  await book(p, 15, second.name, true);
   await visible(p, "2 of 4");
   await visible(p, "Guaranteed for Friday at 6:00 pm");
   await visible(p, "₹149");
@@ -131,14 +145,14 @@ async function walkthrough(p: Page) {
   await visible(p, "Slot cancelled · You weren’t charged.");
   await layout(p, "cancel");
   await link(p, "Switch to guaranteed").click();
-  await visible(p, "Confirm replacement · ₹338");
+  await visible(p, "Confirm replacement · " + price(149));
   await p.reload();
-  await visible(p, "Confirm replacement · ₹338");
+  await visible(p, "Confirm replacement · " + price(149));
   await link(p, "Order CR1006").click();
   await link(p, "Choose another pooled").click();
   await selectTime(p, 22, 18);
-  await visible(p, "₹199 each");
-  await visible(p, "Confirm replacement · ₹224");
+  await visible(p, price(10) + " each");
+  await visible(p, "Confirm replacement · " + price(35));
   await layout(p, "recovery");
   await btn(p, "Confirm replacement").click();
   await visible(p, "Order CR1008");
@@ -322,12 +336,11 @@ import express from "express";
 import { once } from "node:events";
 import { api } from "../server/api";
 import { Run } from "../server/run";
-import { fixtures } from "../server/catalogue";
-async function isolated(page: Page, exercise: (run: Run) => Promise<void>) {
-  const run = new Run();
-  run.slot("8-18").pooledMinimumOrders = 3;
-  run.slot("15-18").guaranteedRestaurantIds = ["r1"];
-  const site = api(fixtures, () => run);
+async function serveLocal(
+  page: Page,
+  site: express.Express,
+  exercise: () => Promise<void>,
+) {
   site.use(express.static("dist"));
   const server = site.listen(0, "127.0.0.1");
   try {
@@ -336,12 +349,133 @@ async function isolated(page: Page, exercise: (run: Run) => Promise<void>) {
     if (!address || typeof address === "string")
       throw Error("Missing loopback port");
     await page.goto("http://127.0.0.1:" + address.port);
-    await exercise(run);
+    await exercise();
   } finally {
     server.closeAllConnections();
     server.close();
   }
 }
+async function isolated(page: Page, exercise: (run: Run) => Promise<void>) {
+  const run = new Run();
+  run.slot("8-18").pooledMinimumOrders = 3;
+  run.slot("15-18").guaranteedRestaurantIds = ["r1"];
+  await serveLocal(
+    page,
+    api(fixtures, () => run),
+    () => exercise(run),
+  );
+}
+
+for (const width of [375, 1366])
+  test("offline snapshot recording at " + width, async ({ page: p }) => {
+    test.skip(
+      !process.env.RENDER_PACKAGE && !existsSync("catalogue.local.json"),
+      "Private snapshot not installed",
+    );
+    const data = process.env.RENDER_PACKAGE
+      ? readOffline(process.env.RENDER_PACKAGE === "." ? "offline" : process.env.RENDER_PACKAGE)
+      : catalogue("snapshot");
+    expect(data).not.toBe(fixtures);
+    await p.setViewportSize({ width, height: width === 375 ? 812 : 900 });
+    if (width === 375) await p.emulateMedia({ reducedMotion: "reduce" });
+    const external: string[] = [];
+    await p.route("**/*", (route) => {
+      if (new URL(route.request().url()).hostname === "127.0.0.1")
+        return route.continue();
+      external.push(route.request().url());
+      return route.abort();
+    });
+    const checkRecording = async () => {
+      await expect(p.locator(".venue")).toHaveCount(data.restaurants.length);
+      for (const outlet of data.restaurants) {
+        await expect(link(p, outlet.name)).toContainText(outlet.source);
+      }
+      for (const item of data.items) {
+        await expect(
+          p.getByRole("button", { name: "Add " + item.name, exact: true }),
+        ).toBeVisible();
+      }
+      await expect(p.getByText("Powered by Swiggy")).toBeVisible();
+      await expect
+        .poll(() =>
+          p
+            .locator(".discovery img")
+            .evaluateAll((images) =>
+              images.every((i) => (i as HTMLImageElement).naturalWidth > 0),
+            ),
+        )
+        .toBe(true);
+      expect(await p.locator(".quick-dish img").count()).toBe(
+        data.items.filter((i) => i.photo).length,
+      );
+      if (data.restaurants.length > 4) {
+        const menu = p.getByRole("region", { name: "On the menu" });
+        const lastDish = menu.locator(".quick-dish").last();
+        await menu.scrollIntoViewIfNeeded();
+        expect(await menu.evaluate((el) =>
+          el.scrollWidth > el.clientWidth && el.scrollHeight === el.clientHeight,
+        )).toBe(true);
+        await expect(lastDish).not.toBeInViewport();
+        await expect(btn(p, "Previous dishes")).toBeDisabled();
+        await btn(p, "More dishes").click();
+        await expect(menu.locator(".quick-dish").first()).not.toBeInViewport();
+        await btn(p, "Previous dishes").click();
+        await expect(btn(p, "Previous dishes")).toBeDisabled();
+        await menu.hover();
+        await p.mouse.wheel(20000, 0);
+        await expect(btn(p, "More dishes")).toBeDisabled();
+        await expect(lastDish).toBeInViewport({ ratio: 0.95 });
+        await lastDish.getByRole("button", { name: /^Add / }).click();
+        await expect(link(p, "Checkout")).toBeInViewport();
+        await expect(lastDish).toBeInViewport({ ratio: 0.95 });
+        await lastDish.getByRole("button", { name: /^Remove one / }).click();
+        await expect(link(p, "Checkout")).toHaveCount(0);
+        await btn(p,"More restaurants").click();
+        await expect(btn(p,"Previous restaurants")).toBeEnabled();
+        const last = data.restaurants.at(-1)!;
+        const extra = data.items.find(item=>item.restaurantId===last.id)!;
+        const search = p.getByRole("searchbox");
+        await search.fill("no such meal 123");
+        await btn(p,"Clear search").click();
+        expect(await menu.evaluate((el) => el.scrollLeft)).toBe(0);
+        await search.fill(last.name);
+        await expect(p.locator(".venue")).toHaveCount(1);
+        await expect(link(p,last.name)).toBeVisible();
+        await search.fill(extra.name);
+        await book(p,8,extra.name,true);
+        await visible(p,last.name);
+        await visible(p,"Guaranteed for Friday at 6:00 pm");
+        await link(p,"Run fulfilment").click();
+        await expect(p.locator(".bag").filter({hasText:"CR1004"})).toHaveCount(1);
+        await visible(p,last.name);
+      }
+      await walkthrough(p, data);
+      await reset(p, data.restaurants.length);
+      await expect(p.locator(".venue").first()).toContainText(
+        data.restaurants[0].source,
+      );
+    };
+    if (process.env.RENDER_PACKAGE) {
+      await p.goto("/");
+      const state = await (await p.request.get("/api/state?student=A")).json();
+      expect(state.restaurants.map((r: { name: string }) => r.name)).toEqual(
+        data.restaurants.map((r) => r.name),
+      );
+      expect(JSON.stringify(state)).not.toMatch(
+        /swiggyItemId|swiggyRestaurantId|mcp.swiggy.com|media-assets.swiggy.com/,
+      );
+      for (const file of [
+        "offline.json",
+        "offline/offline.json",
+        "server.cjs",
+        "catalogue.local.json",
+        ".catalogue/discovery.json",
+      ])
+        expect((await p.request.get("/" + file)).status()).toBe(404);
+      await checkRecording();
+    } else await serveLocal(p, api(data), checkRecording);
+    expect(external).toEqual([]);
+  });
 test("production build co-loads an eligible guarantee exactly once", async ({
   page: p,
 }) => {

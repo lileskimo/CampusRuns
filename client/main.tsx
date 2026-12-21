@@ -5,6 +5,8 @@ import {
   Clock3,
   ChevronDown,
   ChevronRight,
+  ChevronLeft,
+  Search,
   MapPin,
   SlidersHorizontal,
   ShoppingBag,
@@ -19,6 +21,7 @@ import {
   ReceiptText,
   X,
   CircleHelp,
+  Utensils,
 } from "lucide-react";
 import "@fontsource-variable/dm-sans";
 import "@fontsource-variable/plus-jakarta-sans";
@@ -49,6 +52,7 @@ async function request(
   student: string,
   path = "state",
   body?: object,
+  previous?: State,
 ): Promise<ResponseState> {
   const res = await fetch(
     "/api/" + path + "?student=" + student,
@@ -58,18 +62,88 @@ async function request(
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify(body),
         }
-      : {},
+      : previous && previous.studentId === student
+        ? {
+            headers: {
+              "X-Campus-Version": [
+                previous.generation,
+                student,
+                previous.revision,
+              ].join("/"),
+            },
+          }
+        : {},
   );
+  if (res.status === 204 && previous) return previous;
   const json = await res.json();
   if (!res.ok) throw Error(json.error);
   return json;
 }
+function useCarousel(path: string, filter: string, data?: State) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [edges, setEdges] = useState({ left: true, right: true });
+  function updateEdges() {
+    const el = ref.current;
+    if (!el) return;
+    const left = el.scrollLeft < 2;
+    const right = el.scrollLeft + el.clientWidth >= el.scrollWidth - 2;
+    setEdges((old) =>
+      old.left === left && old.right === right ? old : { left, right },
+    );
+  }
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    el.scrollTo({ left: 0, behavior: "instant" });
+    const observer = new ResizeObserver(updateEdges);
+    observer.observe(el);
+    updateEdges();
+    return () => observer.disconnect();
+  }, [path, data?.studentId, data?.generation, filter]);
+  function pageBy(direction: number) {
+    const el = ref.current;
+    if (!el?.firstElementChild) return;
+    const gap = parseFloat(getComputedStyle(el).columnGap);
+    const stride = el.firstElementChild.getBoundingClientRect().width + gap;
+    const count = Math.max(1, Math.round((el.clientWidth + gap) / stride));
+    el.scrollBy({ left: direction * count * stride });
+  }
+  function buttons(label: string) {
+    return (
+      <>
+        <button
+          aria-label={"Previous " + label}
+          disabled={edges.left}
+          onClick={() => pageBy(-1)}
+        >
+          <ChevronLeft size={18} />
+        </button>
+        <button
+          aria-label={"More " + label}
+          disabled={edges.right}
+          onClick={() => pageBy(1)}
+        >
+          <ChevronRight size={18} />
+        </button>
+      </>
+    );
+  }
+  return {
+    ref,
+    onScroll: updateEdges,
+    buttons,
+    scrollable: !edges.left || !edges.right,
+  };
+}
+
 function App() {
   const [data, setData] = useState<State>();
+  const [filter, setFilter] = useState("");
   const [path, setPath] = useState(location.hash.slice(1));
   const [modal, setModal] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const latest = useRef<State | undefined>(undefined);
   const active = useRef(sessionStorage.student === "B" ? "B" : "A");
   const epoch = useRef(sessionStorage.generation || "");
   const seq = useRef(0);
@@ -79,6 +153,7 @@ function App() {
     if (epoch.current && d.generation !== epoch.current) {
       active.current = sessionStorage.student = "A";
       prior.current = null;
+      setFilter("");
       retry.current = { quote: "", key: "" };
       setModal("");
       setError("");
@@ -89,6 +164,7 @@ function App() {
       void refresh();
       return;
     }
+    latest.current = d;
     setData((prev) =>
       prev &&
       prev.generation === d.generation &&
@@ -101,7 +177,12 @@ function App() {
   async function refresh(force = false) {
     const id = ++seq.current;
     try {
-      const d = await request(active.current);
+      const d = await request(
+        active.current,
+        "state",
+        undefined,
+        force ? undefined : latest.current,
+      );
       if (id === seq.current) {
         apply(d, force);
         setError((x) => (x.startsWith("Connection") ? "" : x));
@@ -114,6 +195,7 @@ function App() {
     const hash = () => {
       if (!location.hash.startsWith("#receipt/")) prior.current = null;
       setPath(location.hash.slice(1));
+      setFilter("");
       setModal("");
       setError("");
       window.scrollTo(0, 0);
@@ -131,10 +213,13 @@ function App() {
       removeEventListener("focus", focus);
     };
   }, []);
+  const venues = useCarousel(path, filter, data);
+  const dishes = useCarousel(path, filter, data);
   if (!data)
     return <main role="status">{error || "Loading Campus Runs…"}</main>;
   const state = data;
   const { studentId, slots, orders, restaurants, now, drafts } = state;
+  const imported = restaurants.some((r) => r.swiggyRestaurantId || r.imported);
   const [page, id, a, b, c] = path.split("/");
   const current =
     slots.find((t) => now < t.pooledCutoffAt) ??
@@ -192,6 +277,7 @@ function App() {
   }
   function switchTo(student: string, where = "home") {
     active.current = sessionStorage.student = student;
+    setFilter("");
     prior.current = null;
     close();
     setError("");
@@ -316,6 +402,16 @@ function App() {
   function home() {
     const closed = slots.every((x) => x.guaranteedCutoffAt <= now);
     const basket = drafts.cart.cart;
+    const extended = restaurants.length > 2;
+    const q = filter.trim().toLowerCase();
+    const matches = state.catalogue.filter((i) =>
+      (i.name + " " + restaurant(i.restaurantId)?.name)
+        .toLowerCase()
+        .includes(q),
+    );
+    const outlets = restaurants.filter((r) =>
+      matches.some((i) => i.restaurantId === r.id),
+    );
     return (
       <div className="discovery">
         <div className="between discoverTitle">
@@ -335,22 +431,65 @@ function App() {
             {reset}
           </div>
         )}
-        <div className="venues">
-          {restaurants.map((r) => {
+        {extended && (
+          <div className="catalogue-tools between">
+            <label className="catalogue-search row">
+              <Search size={18} />
+              <input
+                type="search"
+                aria-label="Search dishes or restaurants"
+                placeholder="Search dishes or restaurants"
+                value={filter}
+                onChange={(e) => setFilter(e.target.value)}
+              />
+            </label>
+            <div className="row paging">
+              <small aria-live="polite">
+                {outlets.length}{" "}
+                {outlets.length === 1 ? "restaurant" : "restaurants"}
+              </small>
+              {venues.buttons("restaurants")}
+            </div>
+          </div>
+        )}
+        <div
+          ref={venues.ref}
+          onScroll={venues.onScroll}
+          className={extended ? "venues expanded" : "venues"}
+        >
+          {outlets.map((r) => {
             const menu = state.catalogue.filter((i) => i.restaurantId === r.id);
+            const cover = menu.find((item) => item.photo)?.photo;
             return (
               <a
                 key={r.id}
                 href={"#menu/browse/" + r.id}
                 className="panel venue"
               >
-                <img alt="" src={menu[0].photo ?? "/jodhpur.webp"} />
+                {cover ? (
+                  <img alt="" src={cover} />
+                ) : (
+                  <div className="unpictured">
+                    <Utensils aria-hidden />
+                  </div>
+                )}
                 <div className="between">
                   <div>
                     <h2>{r.name}</h2>
                     <small className="row">
                       <MapPin size={15} />
-                      {r.neighbourhood}, Jodhpur · {r.source}
+                      {imported ? (
+                        <span>
+                          {r.neighbourhood}, Jodhpur
+                          <br />
+                          {r.source.split(" · fetched ")[0]} ·{" "}
+                          <span className="fetch-date">
+                            fetched {r.source.split(" · fetched ")[1]}
+                          </span>
+                        </span>
+                      ) : (
+                        r.neighbourhood + ", Jodhpur · " + r.source
+                      )}
                     </small>
                   </div>
                   <span className="row menu-link">
@@ -362,13 +501,37 @@ function App() {
           })}
         </div>
         <div className="between sectiontitle">
-          <h2>On the menu</h2>
+          <div className="row paging dish-paging">
+            <h2 id="menu-heading">On the menu</h2>
+            {dishes.scrollable && dishes.buttons("dishes")}
+          </div>
           {runLink(current)}
         </div>
-        <div className="quick">
-          {state.catalogue.map((item) => (
+        <div
+          className="quick"
+          ref={dishes.ref}
+          onScroll={dishes.onScroll}
+          role="region"
+          aria-labelledby="menu-heading"
+          tabIndex={dishes.scrollable ? 0 : undefined}
+        >
+          {!matches.length && (
+            <div className="panel pad between wrap">
+              <span>No dishes match this search.</span>
+              <button className="link" onClick={() => setFilter("")}>
+                Clear search
+              </button>
+            </div>
+          )}
+          {matches.map((item) => (
             <div className="panel quick-dish" key={item.id}>
-              {item.photo && <img src={item.photo} alt="" />}
+              {item.photo ? (
+                <img src={item.photo} alt="" />
+              ) : (
+                <div className="unpictured">
+                  <Utensils aria-hidden />
+                </div>
+              )}
               <div className="grow">
                 <small>{restaurant(item.restaurantId)?.name}</small>
                 <h3>{item.name}</h3>
@@ -854,6 +1017,23 @@ function App() {
         </nav>
       </header>
       <main className="shell" key={studentId}>
+        {imported && (
+          <div className="catalogue-credit">
+            <span>
+              <img
+                alt=""
+                width={24}
+                height={24}
+                src="/catalogue-photos/swiggy-square.jpg"
+                onError={(event) => {
+                  event.currentTarget.hidden = true;
+                }}
+              />
+              Powered by Swiggy
+            </span>
+            <small>Menu data only · Participation simulated</small>
+          </div>
+        )}
         <CartBusy.Provider value={busy}>{screen()}</CartBusy.Provider>
       </main>
       <footer>

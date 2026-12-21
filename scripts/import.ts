@@ -2,7 +2,9 @@
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import { createInterface } from "node:readline/promises";
+import { readFile } from "node:fs/promises";
 import { login } from "./swiggy-auth";
+import { discovery } from "./discover";
 import { run } from "./selection";
 import type { Tool } from "@modelcontextprotocol/sdk/types.js";
 
@@ -81,6 +83,21 @@ function report(err: unknown) {
   );
 }
 async function main() {
+  let choices = process.env.CATALOGUE_CHOICES;
+  if (process.argv.includes("--refresh")) {
+    step =
+      "load saved choices. Use npm run catalogue:login to create a snapshot";
+    const previous = JSON.parse(await readFile("catalogue.local.json", "utf8"));
+    if (
+      previous.origin !== origin ||
+      !Array.isArray(previous.choices) ||
+      previous.choices.length < 2 ||
+      !previous.choices.every((c: { query?: string }) => c.query)
+    )
+      throw Error();
+    choices = JSON.stringify(previous.choices);
+  }
+  step = "Swiggy sign-in";
   const token = process.argv.includes("--login")
     ? await login()
     : process.env.SWIGGY_TOKEN;
@@ -125,9 +142,12 @@ async function main() {
     if (!cache.has(key)) cache.set(key, await call(name, args));
     return cache.get(key)!;
   }
-  let command = process.env.CATALOGUE_CHOICES
-    ? "save " + process.env.CATALOGUE_CHOICES
-    : "search pizza";
+  const explore = discovery({ ...reader, call: cached });
+  let command = process.argv.includes("--expand")
+    ? "expand"
+    : choices
+      ? "save " + choices
+      : "search pizza";
   const timeout = setTimeout(
     () => {
       prompt?.close();
@@ -139,14 +159,21 @@ async function main() {
     do {
       try {
         step = "menu selection";
-        if (await run({ ...reader, call: cached }, command)) return;
+        const [task, id, ...words] = command.split(/\s+/);
+        if (task === "expand") await explore.expand();
+        else if (task === "find")
+          await explore.search([id, ...words].join(" "));
+        else if (task === "read") await explore.dishes(id, words.join(" "));
+        else if (await run({ ...reader, call: cached }, command)) return;
       } catch (err) {
         report(err);
         if (!prompt) throw err;
       }
       if (!prompt) throw Error();
       command = (
-        await prompt.question("Catalogue (search, menu, dishes, save, exit) > ")
+        await prompt.question(
+          "Catalogue (find, read, search, menu, dishes, save, exit) > ",
+        )
       ).trim();
     } while (command !== "exit");
   } finally {

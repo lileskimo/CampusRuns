@@ -5,6 +5,7 @@ export type Restaurant = {
   neighbourhood: string;
   source: string;
   swiggyRestaurantId?: string;
+  imported?: boolean;
 };
 export type Item = {
   id: string;

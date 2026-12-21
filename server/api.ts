@@ -1,10 +1,51 @@
-import express from "express";
+import express, { type Response } from "express";
+import { gzipSync } from "node:zlib";
 import { randomUUID } from "node:crypto";
 import { Run, Problem, check } from "./run";
-import { catalogue } from "./catalogue";
+import { existsSync } from "node:fs";
+import { fixtures, localPhoto } from "./catalogue";
 
-export function api(data = catalogue(), createRun = () => new Run(data)) {
+// The slot list repeats the same catalogue many times. Compress changed
+// snapshots for browsers and omit the body on unchanged polling requests.
+function sendState(
+  res: Response,
+  state: ReturnType<Run["state"]> & { orderId?: string },
+) {
+  res.vary("Accept-Encoding");
+  if (!res.req.get("Accept-Encoding") || !res.req.acceptsEncodings("gzip"))
+    return res.json(state);
+  return res
+    .type("json")
+    .set("Content-Encoding", "gzip")
+    .send(gzipSync(JSON.stringify(state), { level: 3 }));
+}
+
+export function api(
+  data = fixtures,
+  createRun = () => new Run(data),
+  imageRoot = ".catalogue",
+) {
   const app = express();
+  const photos = new Set(
+    data.items.map((i) => localPhoto(i.photo, imageRoot)).filter(Boolean),
+  );
+  const attribution =
+    data.restaurants.some((r) => r.swiggyRestaurantId || r.imported) &&
+    existsSync(imageRoot + "/swiggy-square.jpg");
+  app.get("/catalogue-photos/:name", (req, res) => {
+    const name = req.params.name;
+    res
+      .set("X-Content-Type-Options", "nosniff")
+      .set("Cross-Origin-Resource-Policy", "same-origin");
+    if (name === "swiggy-square.jpg" && attribution)
+      return res.sendFile(name, { root: imageRoot });
+    if (!photos.has("/catalogue-photos/" + name)) return res.sendStatus(404);
+    res.sendFile(name, {
+      root: imageRoot + "/photos",
+      maxAge: "1d",
+      immutable: true,
+    });
+  });
   const sessions = new Map<string, Run>();
   app.disable("x-powered-by");
   app.use("/api", express.json({ limit: "32kb" }), (req, res, next) => {
@@ -26,9 +67,15 @@ export function api(data = catalogue(), createRun = () => new Run(data)) {
       );
     next();
   });
-  app.get("/api/state", (_, res) =>
-    res.json(res.locals.run.state(res.locals.student)),
-  );
+  app.get("/api/state", (req, res) => {
+    const { run, student } = res.locals;
+    if (
+      req.get("X-Campus-Version") ===
+      [run.generation, student, run.revision].join("/")
+    )
+      return res.sendStatus(204);
+    return sendState(res, run.state(student));
+  });
   app.get("/api/slots", (_, res) =>
     res.json(res.locals.run.state(res.locals.student).slots),
   );
@@ -50,27 +97,27 @@ export function api(data = catalogue(), createRun = () => new Run(data)) {
   app.put("/api/cart", ({ body }, res) => {
     const { run, student } = res.locals;
     run.edit(student, body.draft, body.version, body.cart);
-    res.json(run.state(student));
+    sendState(res, run.state(student));
   });
   app.post("/api/orders", ({ body }, res) => {
     const { run, student } = res.locals;
     const order = run.submit(student, body);
-    res.json({ ...run.state(student), orderId: order.id });
+    sendState(res, { ...run.state(student), orderId: order.id });
   });
   app.post("/api/demo-order", ({ body }, res) => {
     const { run, student } = res.locals;
     run.demoOrder(body.slotId, body.count);
-    res.json(run.state(student));
+    sendState(res, run.state(student));
   });
   app.post("/api/clock", ({ body }, res) => {
     const { run, student } = res.locals;
     run.advance(body.target);
-    res.json(run.state(student));
+    sendState(res, run.state(student));
   });
   app.post("/api/reset", (_, res) => {
     const fresh = createRun();
     Object.assign(res.locals.run, fresh);
-    res.json(fresh.state("A"));
+    sendState(res, fresh.state("A"));
   });
   app.use("/api", ((err, req, res, next) => {
     res.status(err instanceof Problem ? 409 : 400).json({

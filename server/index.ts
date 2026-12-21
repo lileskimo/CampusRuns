@@ -1,13 +1,16 @@
 import { api } from "./api";
-import express from "express";
+import { catalogue } from "./catalogue";
 import { createServer } from "node:http";
-const app = api();
-const server = createServer(app);
-const port = Number(process.env.PORT || 5173);
-if (process.argv.includes("--production")) app.use(express.static("dist"));
-else {
-  const { createServer } = await import("vite");
-  const vite = await createServer({
+if (process.argv.includes("--production") || process.env.RENDER === "true") {
+  const { serveOffline } = await import("./hosted");
+  serveOffline("offline");
+} else {
+  const data = catalogue(process.env.CATALOGUE ?? "auto");
+  const app = api(data);
+  const server = createServer(app);
+  const port = Number(process.env.PORT || 5173);
+  const { createServer: createViteServer } = await import("vite");
+  const vite = await createViteServer({
     server: {
       middlewareMode: true,
       hmr: { server },
@@ -16,6 +19,9 @@ else {
           ".env",
           ".env.*",
           "**/.git/**",
+          "**/.catalogue/**",
+          "**/.render-private/**",
+          "**/offline/**",
           "**/catalogue.local.json*",
           "**/server/**",
           "**/scripts/**",
@@ -25,7 +31,10 @@ else {
     },
   });
   app.use(vite.middlewares);
+  server.listen(port, "127.0.0.1", () =>
+    console.log(
+      "Campus Runs · http://127.0.0.1:" + port,
+      data.restaurants[0].source,
+    ),
+  );
 }
-server.listen(port, "0.0.0.0", () =>
-  console.log("Campus Runs · http://127.0.0.1:" + port),
-);

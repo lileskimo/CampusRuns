@@ -16,7 +16,11 @@ gsap.registerPlugin(useGSAP);
 export const motion = () =>
   !matchMedia("(prefers-reduced-motion: reduce)").matches;
 export const money = (p: number) =>
-  "₹" + (p / 100).toLocaleString("en-IN", { maximumFractionDigits: 2 });
+  "₹" +
+  (p / 100).toLocaleString("en-IN", {
+    minimumFractionDigits: p % 100 ? 2 : 0,
+    maximumFractionDigits: 2,
+  });
 const formats = new Map<string, Intl.DateTimeFormat>();
 function format(v: string, opts: Intl.DateTimeFormatOptions) {
   const key = JSON.stringify(opts);

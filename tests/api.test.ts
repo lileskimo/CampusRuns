@@ -307,3 +307,31 @@ it("offers nine IST pickups every day with independent cross-midnight cutoffs", 
   expect(replace.status).toBe("Ready for pickup");
   expect(next.status).toBe("Confirmed");
 });
+
+it("omits unchanged polls only for the same generation, student and revision", async () => {
+  const agent = request.agent(api());
+  const state = (await agent.get("/api/state?student=A").expect(200)).body;
+  const tag = [state.generation, "A", state.revision].join("/");
+  await agent
+    .get("/api/state?student=A")
+    .set("X-Campus-Version", tag)
+    .expect(204);
+  await agent
+    .get("/api/state?student=B")
+    .set("X-Campus-Version", tag)
+    .expect(200);
+  await agent
+    .get("/api/state?student=A")
+    .set("X-Campus-Version", tag + "1")
+    .set("Accept-Encoding", "gzip")
+    .expect("Content-Encoding", "gzip")
+    .expect(200);
+  await agent
+    .post("/api/reset?student=A")
+    .send({ generation: state.generation })
+    .expect(200);
+  await agent
+    .get("/api/state?student=A")
+    .set("X-Campus-Version", tag)
+    .expect(200);
+});

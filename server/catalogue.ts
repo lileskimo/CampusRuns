@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import type { Catalogue } from "../shared/types";
 export const fixtures: Catalogue = {
   restaurants: ["Blue City Pizza", "The Biryani Pot"].map((name, i) => ({
@@ -37,14 +37,33 @@ export const fixtures: Catalogue = {
     photo: "/dish" + i + ".webp",
   })),
 };
-export function catalogue(): Catalogue {
-  if (process.env.CATALOGUE === "snapshot")
+export function localPhoto(path: unknown, imageRoot = ".catalogue") {
+  if (
+    typeof path !== "string" ||
+    !/^\/catalogue-photos\/[a-f0-9]{64}\.(?:jpg|png|webp)$/.test(path)
+  )
+    return;
+  return existsSync(imageRoot + "/photos/" + path.split("/").pop())
+    ? path
+    : undefined;
+}
+
+export function catalogue(mode = process.env.CATALOGUE): Catalogue {
+  if (
+    mode === "snapshot" ||
+    (mode === "auto" && existsSync("catalogue.local.json"))
+  )
     try {
       const data = JSON.parse(readFileSync("catalogue.local.json", "utf8"));
       if (
         data.origin === "https://mcp.swiggy.com/food" &&
-        data.fetched &&
-        data.restaurants.length === 2 &&
+        /^\d{4}-\d{2}-\d{2}$/.test(data.fetched) &&
+        data.restaurants.length >= 2 &&
+        new Set(
+          data.restaurants.map(
+            (r: { swiggyRestaurantId: string }) => r.swiggyRestaurantId,
+          ),
+        ).size === data.restaurants.length &&
         data.restaurants.every(
           (r: any, i: number) =>
             r.id === "r" + i &&
@@ -56,7 +75,10 @@ export function catalogue(): Catalogue {
         new Set(data.items.map((x: any) => x.id)).size === data.items.length &&
         data.items.every(
           (x: any) =>
-            x.available &&
+            x.available === true &&
+            data.restaurants.some(
+              (r: { id: string }) => r.id === x.restaurantId,
+            ) &&
             x.name &&
             x.swiggyItemId &&
             Number.isSafeInteger(x.pricePaise) &&
@@ -64,11 +86,31 @@ export function catalogue(): Catalogue {
         )
       ) {
         return {
-          restaurants: data.restaurants.map((r: any) => ({
-            ...r,
-            source: "Swiggy Food MCP catalogue · fetched " + data.fetched,
+          restaurants: data.restaurants.map(
+            (r: Catalogue["restaurants"][number]) => ({
+              id: r.id,
+              name: r.name,
+              neighbourhood: r.neighbourhood,
+              swiggyRestaurantId: r.swiggyRestaurantId,
+              source:
+                "Swiggy Food MCP catalogue · fetched " +
+                (data.checks?.find(
+                  (c: { restaurantId: string; menuFetched?: string }) =>
+                    c.restaurantId === r.swiggyRestaurantId &&
+                    /^\d{4}-\d{2}-\d{2}$/.test(c.menuFetched ?? ""),
+                )?.menuFetched ?? data.fetched),
+            }),
+          ),
+          items: data.items.map((item: Catalogue["items"][number]) => ({
+            id: item.id,
+            restaurantId: item.restaurantId,
+            swiggyItemId: item.swiggyItemId,
+            name: item.name,
+            pricePaise: item.pricePaise,
+            available: true,
+            veg: item.veg,
+            photo: localPhoto(item.photo),
           })),
-          items: data.items,
         };
       }
       throw Error();
