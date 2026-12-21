@@ -42,16 +42,16 @@ test("the menu, cart, submitted quote, receipt and trip agree for a multi-item o
     ),
   ).toBe(true);
   expect(quote.subtotal).toBe(64700);
-  expect(quote.pooled).toMatchObject({ fee: 5000, total: 69700 });
-  await expect(p.locator(".fee-saving")).toHaveText("Save ₹99 vs guaranteed");
+  expect(quote.pooled).toMatchObject({ fee: 5400, total: 70100 });
+  await expect(p.locator(".fee-saving")).toHaveText("Save ₹110 vs guaranteed");
   expect(quote.guaranteed).toMatchObject({
-    fee: 14900,
-    total: 79600,
+    fee: 16400,
+    total: 81100,
     reason: "",
   });
   await expect(p.getByText("₹647", { exact: true })).toBeVisible();
-  await expect(p.locator(".chosen")).toContainText("₹149 delivery fee");
-  await expect(p.locator(".chosen")).toContainText("₹796 total");
+  await expect(p.locator(".chosen")).toContainText("₹164 delivery fee");
+  await expect(p.locator(".chosen")).toContainText("₹811 total");
   expect(await read<Order[]>(p, "orders")).toEqual([]);
   const prior = await read<Summary>(p, "slots/22-18");
   const [posted] = await Promise.all([
@@ -60,7 +60,7 @@ test("the menu, cart, submitted quote, receipt and trip agree for a multi-item o
         r.url().endsWith("/api/orders?student=A") &&
         r.request().method() === "POST",
     ),
-    button(p, "Place order · ₹796").click(),
+    button(p, "Place order · ₹811").click(),
   ]);
   expect(posted.status()).toBe(200);
   expect(posted.request().postDataJSON()).toMatchObject({
@@ -72,7 +72,7 @@ test("the menu, cart, submitted quote, receipt and trip agree for a multi-item o
   await expect(p.locator("h1")).toHaveText("Order " + orderId);
   await p.reload();
   await expect(p.locator("h1")).toHaveText("Order " + orderId);
-  await expect(p.getByText("₹796", { exact: true })).toBeVisible();
+  await expect(p.getByText("₹811", { exact: true })).toBeVisible();
   const [order] = await read<Order[]>(p, "orders");
   expect(order).toMatchObject({
     id: orderId,
@@ -80,8 +80,8 @@ test("the menu, cart, submitted quote, receipt and trip agree for a multi-item o
     studentId: "A",
     items: quote.items,
     subtotal: quote.subtotal,
-    fee: 14900,
-    total: 79600,
+    fee: 16400,
+    total: 81100,
     status: "Confirmed",
   });
   expect(await read<Order[]>(p, "orders", "B")).toEqual([]);
@@ -112,7 +112,7 @@ test("a student's chosen time and mode survive leaving checkout and switching st
   await p.getByLabel("Pickup day").selectOption("11 Jan");
   await p.locator(".slots").getByRole("button", { name: "2:00 am" }).click();
   await guarantee(p).check();
-  await expect(button(p, "Place order · ₹318")).toBeVisible();
+  await expect(button(p, "Place order · ₹321")).toBeVisible();
   const change = async (id: string) => {
     await p.getByRole("button", { name: /Switch student/ }).click();
     await p
@@ -125,14 +125,14 @@ test("a student's chosen time and mode survive leaving checkout and switching st
   await expect(checkout(p)).toHaveCount(0);
   await button(p, "Add Margherita").click();
   await checkout(p).click();
-  await expect(button(p, "Place order · ₹208")).toBeVisible();
+  await expect(button(p, "Place order · ₹210")).toBeVisible();
   await change("A");
   await p.reload();
   await checkout(p).click();
   await expect(p.getByLabel("Pickup day")).toHaveValue("11 Jan");
   await expect(pickup(p)).toContainText("2:00 am");
   await expect(guarantee(p)).toBeChecked();
-  await expect(button(p, "Place order · ₹318")).toBeVisible();
+  await expect(button(p, "Place order · ₹321")).toBeVisible();
   expect((await read<Summary>(p, "slots/11-2")).remaining).toBe(2);
   expect(await read<Order[]>(p, "orders")).toEqual([]);
 });
@@ -160,13 +160,13 @@ test("the UI recovers when a real server cutoff lands between click and submissi
   );
   const [result] = await Promise.all([
     p.waitForResponse((r) => r.url().includes("/api/orders?")),
-    button(p, "Place order · ₹338").click(),
+    button(p, "Place order · ₹341").click(),
   ]);
   expect(result.status()).toBe(409);
   await expect(p.getByRole("alert")).toContainText(
     "Guaranteed booking closed.",
   );
-  await expect(button(p, "Place order · ₹338")).toBeDisabled();
+  await expect(button(p, "Place order · ₹341")).toBeDisabled();
   expect((await read<Summary>(p, "slots/8-18")).remaining).toBe(
     before.remaining,
   );
@@ -175,10 +175,10 @@ test("the UI recovers when a real server cutoff lands between click and submissi
     .getByRole("link", { name: /Try guaranteed on 8 Jan · 8:00 pm/ })
     .click();
   await expect(pickup(p)).toContainText("8:00 pm");
-  await button(p, "Place order · ₹338").click();
+  await button(p, "Place order · ₹341").click();
   await expect(p.locator("h1")).toHaveText("Order CR1004");
   expect(await read<Order[]>(p, "orders")).toMatchObject([
-    { slotId: "8-20", deliveryMode: "guaranteed", total: 33800 },
+    { slotId: "8-20", deliveryMode: "guaranteed", total: 34100 },
   ]);
 });
 
@@ -188,7 +188,7 @@ test("a stale cart edit is rejected and the winning quantities and prices are re
   await p.goto("/");
   await button(p, "Add Margherita").click();
   await checkout(p).click();
-  await expect(button(p, "Place order · ₹208")).toBeEnabled();
+  await expect(button(p, "Place order · ₹210")).toBeEnabled();
   const { generation, drafts } = await read<State>(p, "state");
   const { cart, version } = drafts.cart;
   // Hold the outgoing edit while the same browser session commits a competing edit.
@@ -213,7 +213,7 @@ test("a stale cart edit is rejected and the winning quantities and prices are re
     });
     await expect(button(p, "Add one Margherita")).toBeDisabled();
     await expect(button(p, "Remove one Margherita")).toBeDisabled();
-    await expect(button(p, "Place order · ₹208")).toBeDisabled();
+    await expect(button(p, "Place order · ₹210")).toBeDisabled();
     const other = await p.request.put("/api/cart?student=A", {
       data: {
         generation,
@@ -230,7 +230,7 @@ test("a stale cart edit is rejected and the winning quantities and prices are re
     "Cart changed in another tab",
   );
   await expect(p.locator(".qty")).toHaveText("3");
-  await expect(button(p, "Place order · ₹617")).toBeEnabled();
+  await expect(button(p, "Place order · ₹615")).toBeEnabled();
   await p.reload();
   await expect(p.locator(".qty")).toHaveText("3");
   expect((await read<Draft>(p, "quotes/cart")).version).toBe(version + 1);
@@ -246,7 +246,7 @@ test("reset and new carts cannot revive the previous selection or quote", async 
   await checkout(p).click();
   await p.getByLabel("Pickup day").selectOption("22 Jan");
   await guarantee(p).check();
-  await expect(button(p, "Place order · ₹348")).toBeEnabled();
+  await expect(button(p, "Place order · ₹352")).toBeEnabled();
   const old = await read<State>(p, "state");
   const oldQuote = old.drafts.cart.quotes.find((q) => q.slotId === "22-18")!;
   await button(p, "Demo controls").click();
@@ -255,7 +255,7 @@ test("reset and new carts cannot revive the previous selection or quote", async 
   await button(p, "Add Margherita").click();
   await checkout(p).click();
   await expect(p.getByLabel("Pickup day")).toHaveValue("8 Jan");
-  await expect(button(p, "Place order · ₹208")).toBeEnabled();
+  await expect(button(p, "Place order · ₹210")).toBeEnabled();
   const stale = await p.request.post("/api/orders?student=A", {
     data: {
       generation: old.generation,

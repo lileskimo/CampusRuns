@@ -40,7 +40,7 @@ import {
   date,
   day,
   money,
-  pooledPriceLabel,
+  deliveryPriceLabel,
   status,
   modeLabel,
 } from "./bits";
@@ -1116,23 +1116,28 @@ function App() {
             10 pm, then at 2 am and 6 am. Collect your labelled bag at the
             proposed hostel-area pickup.
           </p>
+          <p>
+            Both fees rise linearly with your food subtotal between{" "}
+            {money(current.deliveryPricing.baseThroughPaise)} and{" "}
+            {money(current.deliveryPricing.capAtPaise)}. We round to the nearest
+            rupee and keep the fee flat outside that range.
+          </p>
           <h3 className="row">
             <Users />
             Pooled delivery
           </h3>
           <p>
-            {pooledPriceLabel(current.pooledPricing)}. We round the fee to the
-            nearest rupee. Four independent orders unlock one trip across nearby
-            restaurants.
+            {deliveryPriceLabel(current.deliveryPricing, "pooled")}. Four
+            independent orders unlock one trip across nearby restaurants.
             The pool closes two hours before pickup. If fewer than four orders
             join, your order is cancelled at no charge.
           </p>
           <h3 className="row">
             <ShieldCheck />
-            Guaranteed delivery · {money(current.guaranteedFeePaise)}
+            Guaranteed delivery
           </h3>
           <p>
-            Booking closes 90 minutes before pickup or when capacity runs out.
+            {deliveryPriceLabel(current.deliveryPricing, "guaranteed")}. Booking closes 90 minutes before pickup or when capacity runs out.
             Once confirmed, your pickup is secure regardless of the pool.
           </p>
           <h3>Try the demo</h3>

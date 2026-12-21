@@ -10,7 +10,7 @@ import {
   time,
   money,
   motion,
-  pooledPriceLabel,
+  deliveryPriceLabel,
 } from "./bits";
 import { PickupPicker } from "./pickups";
 export type Edit = (item: Item, amount: number) => void;
@@ -291,11 +291,9 @@ export function Checkout({
                           time(s.guaranteedCutoffAt) +
                           "."}
                     </p>
-                    {pooled && (
-                      <small className="fee-rule">
-                        {pooledPriceLabel(s.pooledPricing)}
-                      </small>
-                    )}
+                    <small className="fee-rule">
+                      {deliveryPriceLabel(s.deliveryPricing, m)}
+                    </small>
                     <div className="between">
                       <span>{money(opt.fee)} delivery fee</span>
                       <b>{money(opt.total)} total</b>

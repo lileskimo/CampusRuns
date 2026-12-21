@@ -21,8 +21,12 @@ export const money = (p: number) =>
     minimumFractionDigits: p % 100 ? 2 : 0,
     maximumFractionDigits: 2,
   });
-export function pooledPriceLabel(rule: Summary["pooledPricing"]) {
-  return `${rule.percent}% of food subtotal · ${money(rule.minimumPaise)} min · ${money(rule.maximumPaise)} max`;
+export function deliveryPriceLabel(
+  rule: Summary["deliveryPricing"],
+  mode: Mode,
+) {
+  const { basePaise, capPaise } = rule[mode];
+  return `${money(basePaise)} up to ${money(rule.baseThroughPaise)}, rising to a ${money(capPaise)} cap at ${money(rule.capAtPaise)}`;
 }
 const formats = new Map<string, Intl.DateTimeFormat>();
 function format(v: string, opts: Intl.DateTimeFormatOptions) {

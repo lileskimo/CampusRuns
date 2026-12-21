@@ -131,8 +131,8 @@ it("supports more than two restaurants with uneven menus and preserves the origi
   const quote = run
     .preview("A", "cart")
     .quotes.find((q) => q.slotId === "8-18")!;
-  expect(quote.pooled.total).toBe(16600);
-  expect(quote.guaranteed.total).toBe(30000);
+  expect(quote.pooled.total).toBe(17000);
+  expect(quote.guaranteed.total).toBe(30200);
 });
 it("accepts unsigned Swiggy image URLs and rejects credentials, redirects and unsupported content", async () => {
   const { imageSource, downloadPhoto } = await import("../scripts/photos");

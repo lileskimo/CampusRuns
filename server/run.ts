@@ -24,12 +24,20 @@ const at = (day: number, hour: string) =>
 const point = "Hostel-area pickup · proposed, subject to institute approval.";
 const before = (iso: string, minutes: number) =>
   new Date(Date.parse(iso) - 60000 * minutes).toISOString();
-// Apply the percentage once to the whole food subtotal, rounding half up
-// to the nearest rupee. All input prices and the resulting fee are in paise.
-function pooledFee(subtotal: number, rule: Slot["pooledPricing"]) {
-  if (subtotal === 0) return 0;
-  const roundedPaise = Math.round((subtotal * rule.percent) / 10_000) * 100;
-  return Math.min(rule.maximumPaise, Math.max(rule.minimumPaise, roundedPaise));
+// Interpolate once per order, keeping the amounts in paise until the
+// final half-up rounding to whole rupees.
+function deliveryFee(
+  subtotal: number,
+  rule: Slot["deliveryPricing"],
+  mode: Mode,
+) {
+  const { basePaise, capPaise } = rule[mode];
+  if (subtotal <= rule.baseThroughPaise) return basePaise;
+  if (subtotal >= rule.capAtPaise) return capPaise;
+  const span = rule.capAtPaise - rule.baseThroughPaise;
+  const extra = subtotal - rule.baseThroughPaise;
+  const numerator = basePaise * span + (capPaise - basePaise) * extra;
+  return Math.round(numerator / (span * 100)) * 100;
 }
 
 function schedule(
@@ -51,10 +59,14 @@ function schedule(
         pooledCutoffAt: before(pickupAt, pooledLead),
         pooledMinimumOrders: 4,
         pooledStatus: "Pooling",
-        pooledPricing: { percent: 10, minimumPaise: 900, maximumPaise: 5000 },
+        deliveryPricing: {
+          baseThroughPaise: 10_000,
+          capAtPaise: 200_000,
+          pooled: { basePaise: 1_500, capPaise: 15_000 },
+          guaranteed: { basePaise: 15_000, capPaise: 20_000 },
+        },
         restaurantIds: [...ids],
         guaranteedCutoffAt: before(pickupAt, guaranteedLead),
-        guaranteedFeePaise: 14900,
         guaranteedCapacity: day === 8 && hour === 18 ? 1 : 2,
         guaranteedRestaurantIds: [...ids],
         carryingCapacity: 5,
@@ -235,7 +247,10 @@ export class Run {
           ? "Remove or replace unavailable items."
           : "";
     }
-    const option = (mode: Mode, fee: number) => {
+    const option = (mode: Mode) => {
+      const fee = items.length
+        ? deliveryFee(subtotal, s.deliveryPricing, mode)
+        : 0;
       const reason = this.reason(student, s, restaurantId, mode) || itemIssue();
       const quoteId = JSON.stringify([
         this.generation,
@@ -254,8 +269,8 @@ export class Run {
       restaurantId,
       items,
       subtotal,
-      pooled: option("pooled", pooledFee(subtotal, s.pooledPricing)),
-      guaranteed: option("guaranteed", s.guaranteedFeePaise),
+      pooled: option("pooled"),
+      guaranteed: option("guaranteed"),
     };
   }
   preview(student: string, id: string): Draft {
