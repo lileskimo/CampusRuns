@@ -40,6 +40,7 @@ import {
   date,
   day,
   money,
+  pooledPriceLabel,
   status,
   modeLabel,
 } from "./bits";
@@ -1117,16 +1118,18 @@ function App() {
           </p>
           <h3 className="row">
             <Users />
-            Pooled delivery · ₹25
+            Pooled delivery
           </h3>
           <p>
-            Four independent orders unlock one trip across nearby restaurants.
+            {pooledPriceLabel(current.pooledPricing)}. We round the fee to the
+            nearest rupee. Four independent orders unlock one trip across nearby
+            restaurants.
             The pool closes two hours before pickup. If fewer than four orders
             join, your order is cancelled at no charge.
           </p>
           <h3 className="row">
             <ShieldCheck />
-            Guaranteed delivery · ₹149
+            Guaranteed delivery · {money(current.guaranteedFeePaise)}
           </h3>
           <p>
             Booking closes 90 minutes before pickup or when capacity runs out.

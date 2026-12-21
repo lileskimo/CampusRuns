@@ -3,7 +3,15 @@ import { gsap } from "gsap";
 import { useGSAP } from "@gsap/react";
 import { Users, ShieldCheck, Minus, Plus, ArrowRight } from "lucide-react";
 import type { State, Item, Mode, Order, Quote, Summary } from "../shared/types";
-import { Back, modeLabel, stamp, time, money, motion } from "./bits";
+import {
+  Back,
+  modeLabel,
+  stamp,
+  time,
+  money,
+  motion,
+  pooledPriceLabel,
+} from "./bits";
 import { PickupPicker } from "./pickups";
 export type Edit = (item: Item, amount: number) => void;
 export const CartBusy = createContext(false);
@@ -283,10 +291,23 @@ export function Checkout({
                           time(s.guaranteedCutoffAt) +
                           "."}
                     </p>
+                    {pooled && (
+                      <small className="fee-rule">
+                        {pooledPriceLabel(s.pooledPricing)}
+                      </small>
+                    )}
                     <div className="between">
                       <span>{money(opt.fee)} delivery fee</span>
                       <b>{money(opt.total)} total</b>
                     </div>
+                    {pooled &&
+                      !opt.reason &&
+                      !q.guaranteed.reason &&
+                      opt.fee < q.guaranteed.fee && (
+                        <small className="fee-saving">
+                          Save {money(q.guaranteed.fee - opt.fee)} vs guaranteed
+                        </small>
+                      )}
                     {opt.reason && <div className="warn">{opt.reason}</div>}
                   </label>
                   {opt.reason && next && (

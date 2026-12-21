@@ -42,6 +42,8 @@ test("the menu, cart, submitted quote, receipt and trip agree for a multi-item o
     ),
   ).toBe(true);
   expect(quote.subtotal).toBe(64700);
+  expect(quote.pooled).toMatchObject({ fee: 3900, total: 68600 });
+  await expect(p.locator(".fee-saving")).toHaveText("Save ₹110 vs guaranteed");
   expect(quote.guaranteed).toMatchObject({
     fee: 14900,
     total: 79600,
@@ -123,7 +125,7 @@ test("a student's chosen time and mode survive leaving checkout and switching st
   await expect(checkout(p)).toHaveCount(0);
   await button(p, "Add Margherita").click();
   await checkout(p).click();
-  await expect(button(p, "Place order · ₹214")).toBeVisible();
+  await expect(button(p, "Place order · ₹208")).toBeVisible();
   await change("A");
   await p.reload();
   await checkout(p).click();
@@ -186,7 +188,7 @@ test("a stale cart edit is rejected and the winning quantities and prices are re
   await p.goto("/");
   await button(p, "Add Margherita").click();
   await checkout(p).click();
-  await expect(button(p, "Place order · ₹214")).toBeEnabled();
+  await expect(button(p, "Place order · ₹208")).toBeEnabled();
   const { generation, drafts } = await read<State>(p, "state");
   const { cart, version } = drafts.cart;
   // Hold the outgoing edit while the same browser session commits a competing edit.
@@ -211,7 +213,7 @@ test("a stale cart edit is rejected and the winning quantities and prices are re
     });
     await expect(button(p, "Add one Margherita")).toBeDisabled();
     await expect(button(p, "Remove one Margherita")).toBeDisabled();
-    await expect(button(p, "Place order · ₹214")).toBeDisabled();
+    await expect(button(p, "Place order · ₹208")).toBeDisabled();
     const other = await p.request.put("/api/cart?student=A", {
       data: {
         generation,
@@ -228,7 +230,7 @@ test("a stale cart edit is rejected and the winning quantities and prices are re
     "Cart changed in another tab",
   );
   await expect(p.locator(".qty")).toHaveText("3");
-  await expect(button(p, "Place order · ₹592")).toBeEnabled();
+  await expect(button(p, "Place order · ₹606")).toBeEnabled();
   await p.reload();
   await expect(p.locator(".qty")).toHaveText("3");
   expect((await read<Draft>(p, "quotes/cart")).version).toBe(version + 1);
@@ -253,7 +255,7 @@ test("reset and new carts cannot revive the previous selection or quote", async 
   await button(p, "Add Margherita").click();
   await checkout(p).click();
   await expect(p.getByLabel("Pickup day")).toHaveValue("8 Jan");
-  await expect(button(p, "Place order · ₹214")).toBeEnabled();
+  await expect(button(p, "Place order · ₹208")).toBeEnabled();
   const stale = await p.request.post("/api/orders?student=A", {
     data: {
       generation: old.generation,

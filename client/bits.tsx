@@ -21,6 +21,9 @@ export const money = (p: number) =>
     minimumFractionDigits: p % 100 ? 2 : 0,
     maximumFractionDigits: 2,
   });
+export function pooledPriceLabel(rule: Summary["pooledPricing"]) {
+  return `${rule.percent}% of food subtotal · ${money(rule.minimumPaise)} min · ${money(rule.maximumPaise)} max`;
+}
 const formats = new Map<string, Intl.DateTimeFormat>();
 function format(v: string, opts: Intl.DateTimeFormatOptions) {
   const key = JSON.stringify(opts);

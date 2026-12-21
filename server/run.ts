@@ -24,6 +24,14 @@ const at = (day: number, hour: string) =>
 const point = "Hostel-area pickup · proposed, subject to institute approval.";
 const before = (iso: string, minutes: number) =>
   new Date(Date.parse(iso) - 60000 * minutes).toISOString();
+// Apply the percentage once to the whole food subtotal, rounding half up
+// to the nearest rupee. All input prices and the resulting fee are in paise.
+function pooledFee(subtotal: number, rule: Slot["pooledPricing"]) {
+  if (subtotal === 0) return 0;
+  const roundedPaise = Math.round((subtotal * rule.percent) / 10_000) * 100;
+  return Math.min(rule.maximumPaise, Math.max(rule.minimumPaise, roundedPaise));
+}
+
 function schedule(
   ids: string[],
   pooledLead = 120,
@@ -43,7 +51,7 @@ function schedule(
         pooledCutoffAt: before(pickupAt, pooledLead),
         pooledMinimumOrders: 4,
         pooledStatus: "Pooling",
-        pooledFeePaise: 2500,
+        pooledPricing: { percent: 10, minimumPaise: 900, maximumPaise: 3900 },
         restaurantIds: [...ids],
         guaranteedCutoffAt: before(pickupAt, guaranteedLead),
         guaranteedFeePaise: 14900,
@@ -246,7 +254,7 @@ export class Run {
       restaurantId,
       items,
       subtotal,
-      pooled: option("pooled", s.pooledFeePaise),
+      pooled: option("pooled", pooledFee(subtotal, s.pooledPricing)),
       guaranteed: option("guaranteed", s.guaranteedFeePaise),
     };
   }

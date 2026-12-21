@@ -49,6 +49,48 @@ function failed() {
   return { r, s, p, g };
 }
 describe("Campus Runs", () => {
+  it.each([
+    [3900, 900],
+    [8900, 900],
+    [9499, 900],
+    [9500, 1000],
+    [18000, 1800],
+    [18750, 1900],
+    [38499, 3800],
+    [38500, 3900],
+    [99000, 3900],
+  ])("quotes a %i paise cart with a %i paise pooled fee", (pricePaise, fee) => {
+    const r = new Run();
+    r.overrides.set("8-18/i0", { pricePaise });
+    const q = r.quote("A", r.slot("8-18"), {
+      slotId: "8-18",
+      restaurantId: "r0",
+      items: [{ id: "i0", quantity: 1 }],
+    });
+    expect(q.pooled).toMatchObject({ fee, total: pricePaise + fee });
+    expect(q.guaranteed).toMatchObject({
+      fee: 14900,
+      total: pricePaise + 14900,
+    });
+  });
+  it("rounds a combined subtotal once and preserves the booked fee after a re-quote", () => {
+    const r = new Run();
+    const s = r.slot("8-18");
+    r.overrides.set("8-18/i0", { pricePaise: 10400 });
+    r.edit("A", "cart", r.draft("A", "cart").version, {
+      slotId: s.id,
+      restaurantId: "r0",
+      items: [{ id: "i0", quantity: 2 }],
+    });
+    const req = body(r, "A", s.id);
+    s.pooledPricing.percent = 9;
+    expect(() => r.submit("A", req)).toThrow(/Quote changed/);
+    s.pooledPricing.percent = 10;
+    const receipt = r.submit("A", req);
+    expect(receipt).toMatchObject({ subtotal: 20800, fee: 2100, total: 22900 });
+    s.pooledPricing.percent = 9;
+    expect(r.submit("A", req)).toMatchObject({ fee: 2100, total: 22900 });
+  });
   it("counts submitted orders once, updates receipts, freezes a single two-stop route, and handles a jump", () => {
     const r = new Run(),
       s = r.slot("8-18");
@@ -85,13 +127,15 @@ describe("Campus Runs", () => {
     expect(r.remaining(s)).toBe(1);
     const q = r.preview("A", p.id).quotes;
     expect(q.find((x) => x.slotId === "15-18")!.guaranteed.total).toBe(33800);
-    expect(q.find((x) => x.slotId === "22-18")!.pooled.total).toBe(22400);
+    expect(q.find((x) => x.slotId === "22-18")!.pooled.total).toBe(21900);
     expect(r.remaining(s)).toBe(1);
     expect(() => r.preview("B", p.id)).toThrow();
     const b = body(r, "A", "22-18", "pooled", p.id);
     const alt = body(r, "A", "15-18", "guaranteed", p.id);
     const rep = r.submit("A", b);
     expect(rep.replacementForOrderId).toBe(p.id);
+    expect(p).toMatchObject({ fee: 1900, total: 20800 });
+    expect(rep).toMatchObject({ fee: 2000, total: 21900 });
     expect(r.submit("A", b)).toBe(rep);
     expect(() => r.submit("A", alt)).toThrow();
     expect([p.replacedBy, p.status, p.items[0].pricePaise]).toEqual([

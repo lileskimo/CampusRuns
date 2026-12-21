@@ -521,6 +521,15 @@ a.panel:hover {
   color: var(--muted);
   font-size: 14px;
 }
+.option .fee-rule,
+.option .fee-saving {
+  font-size: 13px;
+  margin-top: -5px;
+}
+.option .fee-saving {
+  color: var(--green);
+  font-weight: 700;
+}
 .option.chosen {
   background: #fff6ed;
   border-color: #ff8b48;

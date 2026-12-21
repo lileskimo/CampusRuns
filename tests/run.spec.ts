@@ -88,10 +88,14 @@ async function walkthrough(p: Page, data = fixtures) {
     (pizza.pricePaise / 100 + extra).toLocaleString("en-IN", {
       maximumFractionDigits: 2,
     });
+  const fee = (extra = 0) =>
+    Math.min(39, Math.max(9, Math.round((pizza.pricePaise / 100 + extra) / 10)));
   await reset(p, data.restaurants.length);
   await layout(p, "home");
   await checkout(p, 8, pizza.name);
-  await visible(p, price(25) + " total");
+  await visible(p, "10% of food subtotal · ₹9 min · ₹39 max");
+  await visible(p, "Save ₹" + (149 - fee()) + " vs guaranteed");
+  await visible(p, price(fee()) + " total");
   await visible(p, price(149) + " total");
   await layout(p, "checkout");
   await btn(p, "Place order").click();
@@ -152,7 +156,7 @@ async function walkthrough(p: Page, data = fixtures) {
   await link(p, "Choose another pooled").click();
   await selectTime(p, 22, 18);
   await visible(p, price(10) + " each");
-  await visible(p, "Confirm replacement · " + price(35));
+  await visible(p, "Confirm replacement · " + price(10 + fee(10)));
   await layout(p, "recovery");
   await btn(p, "Confirm replacement").click();
   await visible(p, "Order CR1008");
@@ -231,7 +235,7 @@ test("off-script cart, cutoff, unavailable item and editable draft", async ({
   await btn(p, "Keep cart").click();
   await link(p, "Resume cart").click();
   await selectTime(p, 15, 18);
-  await visible(p, "₹313 total");
+  await visible(p, "₹317 total");
   await btn(p, "Place order").click();
   await jump(p, "Next Friday");
   await link(p, "My Orders").first().click();
@@ -242,7 +246,7 @@ test("off-script cart, cutoff, unavailable item and editable draft", async ({
   await expect(btn(p, "Confirm replacement")).toBeDisabled();
   await btn(p, "Remove one Garlic Bread").click();
   await p.reload();
-  await visible(p, "Confirm replacement · ₹224");
+  await visible(p, "Confirm replacement · ₹219");
   await link(p, "Order CR1004").click();
   await link(p, "Switch to guaranteed").click();
   await jump(p, "Guaranteed cutoff");
@@ -321,7 +325,7 @@ test("keyboard navigation, accepting cart switch, reset and final Friday closure
   await expect(btn(p, "Place order · ₹348")).toBeVisible();
   await p.keyboard.press("ArrowLeft");
   await selectTime(p, 22, 22);
-  await btn(p, "Place order · ₹214").click();
+  await btn(p, "Place order · ₹208").click();
   await jump(p, "Pickup time");
   await visible(p, "Slot cancelled · You weren’t charged.");
   await visible(p, "No eligible pickup remaining.");

@@ -30,7 +30,11 @@ export type Slot = {
   startAt: string;
   pooledCutoffAt: string;
   pooledMinimumOrders: number;
-  pooledFeePaise: number;
+  pooledPricing: {
+    percent: number;
+    minimumPaise: number;
+    maximumPaise: number;
+  };
   pooledStatus: "Pooling" | "Confirmed" | "Cancelled" | "Ready for pickup";
   restaurantIds: string[];
   guaranteedCutoffAt: string;
