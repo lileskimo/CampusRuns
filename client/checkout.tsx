@@ -118,15 +118,16 @@ export function resumeChoice(state: State) {
     (mode === "pooled" || mode === "guaranteed")
   ) {
     const quote = quotes.find((x) => x.slotId === slotId);
-    // Reopen even a closed selection so the student sees why it changed
-    // and explicitly picks a different time or fee.
-    if (quote) return { quote, mode };
+    // Preserve a chosen mode while it is still bookable.
+    if (quote && !quote[mode].reason) return { quote, mode };
   }
   const quote =
     quotes.find(
       (x) =>
         x.slotId === cart.slotId && (!x.pooled.reason || !x.guaranteed.reason),
-    ) ?? quotes.find((x) => !x.pooled.reason || !x.guaranteed.reason);
+    ) ??
+    quotes.find((x) => !x.pooled.reason) ??
+    quotes.find((x) => !x.guaranteed.reason);
   return { quote, mode: quote?.pooled.reason ? "guaranteed" : "pooled" };
 }
 export function Checkout({

@@ -1,3 +1,4 @@
+import { recordingClock } from "./recording-time";
 import { test, expect, type Page } from "@playwright/test";
 import { existsSync } from "node:fs";
 import { catalogue, fixtures } from "../server/catalogue";
@@ -21,7 +22,7 @@ async function switchUser(p: Page, id: string) {
   await expect(p.locator(".discovery")).toBeVisible();
 }
 async function selectTime(p: Page, d: number, h: number) {
-  const date = d + " Jan";
+  const date = "2027-01-" + String(d).padStart(2, "0");
   await p.getByLabel("Pickup day").selectOption(date);
   const label = (h % 12 || 12) + ":00 " + (h < 12 ? "am" : "pm");
   await p.locator(".slots").getByRole("button", { name: label }).click();
@@ -365,9 +366,9 @@ async function serveLocal(
   }
 }
 async function isolated(page: Page, exercise: (run: Run) => Promise<void>) {
-  const run = new Run();
-  run.slot("8-18").pooledMinimumOrders = 3;
-  run.slot("15-18").guaranteedRestaurantIds = ["r1"];
+  const run = new Run(undefined, recordingClock);
+  run.slot("2027-01-08-18").pooledMinimumOrders = 3;
+  run.slot("2027-01-15-18").guaranteedRestaurantIds = ["r1"];
   await serveLocal(
     page,
     api(fixtures, () => run),
@@ -382,7 +383,11 @@ for (const width of [375, 1366])
       "Private snapshot not installed",
     );
     const data = process.env.RENDER_PACKAGE
-      ? readOffline(process.env.RENDER_PACKAGE === "." ? "offline" : process.env.RENDER_PACKAGE)
+      ? readOffline(
+          process.env.RENDER_PACKAGE === "."
+            ? "offline"
+            : process.env.RENDER_PACKAGE,
+        )
       : catalogue("snapshot");
     expect(data).not.toBe(fixtures);
     await p.setViewportSize({ width, height: width === 375 ? 812 : 900 });
@@ -421,9 +426,13 @@ for (const width of [375, 1366])
         const menu = p.getByRole("region", { name: "On the menu" });
         const lastDish = menu.locator(".quick-dish").last();
         await menu.scrollIntoViewIfNeeded();
-        expect(await menu.evaluate((el) =>
-          el.scrollWidth > el.clientWidth && el.scrollHeight === el.clientHeight,
-        )).toBe(true);
+        expect(
+          await menu.evaluate(
+            (el) =>
+              el.scrollWidth > el.clientWidth &&
+              el.scrollHeight === el.clientHeight,
+          ),
+        ).toBe(true);
         await expect(lastDish).not.toBeInViewport();
         await expect(btn(p, "Previous dishes")).toBeDisabled();
         await btn(p, "More dishes").click();
@@ -439,24 +448,26 @@ for (const width of [375, 1366])
         await expect(lastDish).toBeInViewport({ ratio: 0.95 });
         await lastDish.getByRole("button", { name: /^Remove one / }).click();
         await expect(link(p, "Checkout")).toHaveCount(0);
-        await btn(p,"More restaurants").click();
-        await expect(btn(p,"Previous restaurants")).toBeEnabled();
+        await btn(p, "More restaurants").click();
+        await expect(btn(p, "Previous restaurants")).toBeEnabled();
         const last = data.restaurants.at(-1)!;
-        const extra = data.items.find(item=>item.restaurantId===last.id)!;
+        const extra = data.items.find((item) => item.restaurantId === last.id)!;
         const search = p.getByRole("searchbox");
         await search.fill("no such meal 123");
-        await btn(p,"Clear search").click();
+        await btn(p, "Clear search").click();
         expect(await menu.evaluate((el) => el.scrollLeft)).toBe(0);
         await search.fill(last.name);
         await expect(p.locator(".venue")).toHaveCount(1);
-        await expect(link(p,last.name)).toBeVisible();
+        await expect(link(p, last.name)).toBeVisible();
         await search.fill(extra.name);
-        await book(p,8,extra.name,true);
-        await visible(p,last.name);
-        await visible(p,"Guaranteed for Friday at 6:00 pm");
-        await link(p,"Run fulfilment").click();
-        await expect(p.locator(".bag").filter({hasText:"CR1004"})).toHaveCount(1);
-        await visible(p,last.name);
+        await book(p, 8, extra.name, true);
+        await visible(p, last.name);
+        await visible(p, "Guaranteed for Friday at 6:00 pm");
+        await link(p, "Run fulfilment").click();
+        await expect(
+          p.locator(".bag").filter({ hasText: "CR1004" }),
+        ).toHaveCount(1);
+        await visible(p, last.name);
       }
       await walkthrough(p, data);
       await reset(p, data.restaurants.length);
@@ -482,7 +493,12 @@ for (const width of [375, 1366])
       ])
         expect((await p.request.get("/" + file)).status()).toBe(404);
       await checkRecording();
-    } else await serveLocal(p, api(data), checkRecording);
+    } else
+      await serveLocal(
+        p,
+        api(data, () => new Run(data, recordingClock)),
+        checkRecording,
+      );
     expect(external).toEqual([]);
   });
 test("production build co-loads an eligible guarantee exactly once", async ({
@@ -504,7 +520,7 @@ test("production build co-loads an eligible guarantee exactly once", async ({
     await btn(p, "Student B · CR1005").click();
     await visible(p, "Guaranteed for Friday at 6:00 pm");
     await visible(p, "₹152");
-    expect(run.remaining(run.slot("8-18"))).toBe(0);
+    expect(run.remaining(run.slot("2027-01-08-18"))).toBe(0);
   });
 });
 test("production build handles ineligibility, a changed quote, and a lost response", async ({
@@ -520,7 +536,7 @@ test("production build handles ineligibility, a changed quote, and a lost respon
     await p.route(
       "**/api/orders?*",
       async (route) => {
-        run.overrides.set("22-18/i0", { pricePaise: 20900 });
+        run.overrides.set("2027-01-22-18/i0", { pricePaise: 20900 });
         await route.continue();
       },
       { times: 1 },
@@ -608,7 +624,9 @@ test("food first, weekend pickup grid, overnight cutoffs and distinct slots for 
   await btn(p, "Place order").click();
   await visible(p, "Guaranteed for Saturday at 6:00 am");
   await link(p, "Run fulfilment").click();
-  await p.getByLabel("Pickup time", { exact: true }).selectOption("9-2");
+  await p
+    .getByLabel("Pickup time", { exact: true })
+    .selectOption("2027-01-09-2");
   for (let i = 2; i <= 4; i++) {
     await btn(p, "Add demo pooled order").click();
     await visible(p, i + " of 4");
@@ -621,4 +639,47 @@ test("food first, weekend pickup grid, overnight cutoffs and distinct slots for 
   await visible(p, "Your food is ready for pickup");
   await link(p, "My Orders").first().click();
   await visible(p, "Guaranteed for Saturday at 6:00 am");
+});
+
+test("current IST selects overnight pickup and rolls across midnight in an open checkout", async ({
+  page: p,
+}) => {
+  let clock = Date.parse("2026-12-31T23:58:00+05:30");
+  await p.emulateMedia({ reducedMotion: "reduce" });
+  await p.setViewportSize({ width: 375, height: 812 });
+  await serveLocal(
+    p,
+    api(fixtures, (walkthrough) => new Run(fixtures, () => clock, walkthrough)),
+    async () => {
+      await visible(p, "Thu, 31 Dec · 11:58 pm IST");
+      await btn(p, "Add Margherita").click();
+      await link(p, "Checkout").click();
+      await visible(p, "Friday, 1 Jan 2027 · 2:00 am");
+      await expect(p.locator(".slots [aria-pressed=true]")).toContainText(
+        "2:00 am",
+      );
+      clock = Date.parse("2027-01-01T00:00:00+05:30");
+      await visible(p, "Fri, 1 Jan · 12:00 am IST");
+      await expect(
+        p.getByRole("radio", { name: /Pooled delivery/ }),
+      ).toBeDisabled();
+      await expect(
+        p.getByRole("radio", { name: /Guaranteed delivery/ }),
+      ).toBeEnabled();
+      await expect(
+        p.getByLabel("Pickup day").locator("option:checked"),
+      ).toContainText("Today, 1 Jan");
+      await btn(p, "Demo controls").click();
+      await btn(p, "Start Friday walkthrough").click();
+      await visible(p, "Fri, 1 Jan · 3:30 pm IST");
+      await reset(p);
+      await visible(p, "Fri, 1 Jan · 12:00 am IST");
+      await btn(p, "Add Margherita").click();
+      await link(p, "Checkout").click();
+      await visible(p, "Friday, 1 Jan 2027 · 6:00 am");
+      await expect(
+        p.getByRole("radio", { name: /Pooled delivery/ }),
+      ).toBeChecked();
+    },
+  );
 });

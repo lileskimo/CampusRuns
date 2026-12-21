@@ -20,9 +20,15 @@ function sendState(
     .send(gzipSync(JSON.stringify(state), { level: 3 }));
 }
 
+// Playwright runs its own isolated server with a fixed recording date.
+const serverTime =
+  process.env.NODE_ENV === "test" && process.env.CAMPUS_TEST_NOW
+    ? () => Date.parse(process.env.CAMPUS_TEST_NOW!)
+    : Date.now;
+
 export function api(
   data = fixtures,
-  createRun = () => new Run(data),
+  createRun = (walkthrough = false) => new Run(data, serverTime, walkthrough),
   imageRoot = ".catalogue",
 ) {
   const app = express();
@@ -58,6 +64,7 @@ export function api(
       sessions.set(id, run);
       res.cookie("campus", id, { httpOnly: true, sameSite: "strict" });
     }
+    run.syncTime();
     res.locals.run = run;
     res.locals.student = run.student(req.query.student);
     if (req.method !== "GET")
@@ -114,8 +121,8 @@ export function api(
     run.advance(body.target);
     sendState(res, run.state(student));
   });
-  app.post("/api/reset", (_, res) => {
-    const fresh = createRun();
+  app.post("/api/reset", (req, res) => {
+    const fresh = createRun(req.body.walkthrough === true);
     Object.assign(res.locals.run, fresh);
     sendState(res, fresh.state("A"));
   });

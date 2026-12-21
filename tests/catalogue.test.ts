@@ -1,3 +1,4 @@
+import { recordingClock } from "./recording-time";
 import { expect, it, vi } from "vitest";
 import { normalize, type Picked } from "../scripts/snapshot";
 import { Run } from "../server/run";
@@ -31,7 +32,7 @@ it("normalizes verified menu units, keeps outlet IDs and seeds both restaurants"
   expect(data.items.map((i) => i.pricePaise)).toEqual([
     15100, 15100, 15200, 15200, 15300, 15300,
   ]);
-  const run = new Run(data);
+  const run = new Run(data, recordingClock);
   expect(run.orders.map((o) => o.items[0].swiggyItemId)).toEqual([
     "a1",
     "b1",
@@ -120,17 +121,17 @@ it("supports more than two restaurants with uneven menus and preserves the origi
   const data = normalize([...sample(), more], "2026-12-19");
   expect(data.items).toHaveLength(10);
   expect(new Set(data.items.map((i) => i.id)).size).toBe(10);
-  const run = new Run(data);
+  const run = new Run(data, recordingClock);
   expect(run.orders.map((o) => o.restaurantId)).toEqual(["r0", "r1", "r0"]);
-  expect(run.slot("8-18").restaurantIds).toEqual(["r0", "r1", "r2"]);
+  expect(run.slot("2027-01-08-18").restaurantIds).toEqual(["r0", "r1", "r2"]);
   run.edit("A", "cart", run.draft("A", "cart").version, {
     restaurantId: "r2",
-    slotId: "8-18",
+    slotId: "2027-01-08-18",
     items: [{ id: "i2", quantity: 1 }],
   });
   const quote = run
     .preview("A", "cart")
-    .quotes.find((q) => q.slotId === "8-18")!;
+    .quotes.find((q) => q.slotId === "2027-01-08-18")!;
   expect(quote.pooled.total).toBe(17000);
   expect(quote.guaranteed.total).toBe(30200);
 });

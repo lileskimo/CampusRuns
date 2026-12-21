@@ -324,6 +324,7 @@ function App() {
     const next = slots.find(
       (t) =>
         t.startAt > now &&
+        day(t.startAt) !== day(now) &&
         weekday(t.pickupAt) === "Friday" &&
         time(t.pickupAt) === "6:00 pm",
     );
@@ -1097,14 +1098,27 @@ function App() {
       {modal === "demo" && (
         <Modal title="Demo controls" close={close}>
           {clock}
+          <small>
+            {state.simulated
+              ? "Demo time is paused. Reset to return to current IST."
+              : "Live campus time. Jump to an event to pause the clock there."}
+          </small>
           {jumps(viewed)}
           {runLink(viewed)}
           <button className="link" onClick={() => setModal("help")}>
             Try the demo
           </button>
+          <button
+            className="btn outline"
+            disabled={busy}
+            onClick={() => void mutate("reset", { walkthrough: true }, () => go("home"))}
+          >
+            Start Friday walkthrough
+          </button>
           {reset}
           <small>
-            Reset clears both students’ carts and orders in this browser.
+            Starting the walkthrough or resetting clears both students’ carts
+            and orders in this browser.
           </small>
         </Modal>
       )}
@@ -1141,13 +1155,16 @@ function App() {
             Once confirmed, your pickup is secure regardless of the pool.
           </p>
           <h3>Try the demo</h3>
+          <p>For three Friday pickups, choose Start Friday walkthrough in Demo controls.</p>
           <p>
-            On 8 Jan at 6 pm, order pizza as A and biryani as B, both pooled.
-            Open Run fulfilment to advance to cutoff and pickup.
+            For {stamp(slot(state.walkthrough.first)!)}, order pizza as A and
+            biryani as B, both pooled. Open Run fulfilment to advance to cutoff
+            and pickup.
           </p>
           <p>
-            Jump to 15 Jan and pick 6 pm again. Pool as A and guarantee as B. At
-            cutoff, open A’s receipt and review recovery options.
+            For {stamp(slot(state.walkthrough.second)!)}, pool as A and guarantee
+            as B. At cutoff, open A’s receipt and try a replacement for{" "}
+            {stamp(slot(state.walkthrough.replacement)!)}.
           </p>
           <small>
             Seed orders, pricing and capacity are simulated. IIT Jodhpur · Food

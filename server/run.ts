@@ -11,16 +11,17 @@ import type {
   Quote,
   Draft,
 } from "../shared/types";
+import { campusDate } from "../shared/calendar";
 import { fixtures } from "./catalogue";
 export class Problem extends Error {}
 export function check(condition: unknown, message: string): asserts condition {
   if (!condition) throw new Problem(message);
 }
 const students = ["A", "B"].map((id) => ({ id, displayName: "Student " + id }));
-const at = (day: number, hour: string) =>
-  new Date(
-    "2027-01-" + String(day).padStart(2, "0") + "T" + hour + ":00+05:30",
-  ).toISOString();
+const plusDays = (date: string, days: number) =>
+  new Date(Date.parse(date) + days * 86_400_000).toISOString().slice(0, 10);
+const at = (date: string, hour: string) =>
+  new Date(date + "T" + hour + ":00+05:30").toISOString();
 const point = "Hostel-area pickup · proposed, subject to institute approval.";
 const before = (iso: string, minutes: number) =>
   new Date(Date.parse(iso) - 60000 * minutes).toISOString();
@@ -42,12 +43,15 @@ function deliveryFee(
 
 function schedule(
   ids: string[],
+  today: string,
   pooledLead = 120,
   guaranteedLead = 90,
 ): Slot[] {
   // The overnight leg continues from 22:00 to 02:00, 06:00 and 10:00 IST.
   const hours = [2, 6, 10, 12, 14, 16, 18, 20, 22];
-  return Array.from({ length: 15 }, (_, index) => 8 + index).flatMap((day) =>
+  return Array.from({ length: 15 }, (_, index) =>
+    plusDays(today, index),
+  ).flatMap((day) =>
     hours.map((hour): Slot => {
       const pickupAt = at(day, String(hour).padStart(2, "0") + ":00");
       return {
@@ -67,7 +71,7 @@ function schedule(
         },
         restaurantIds: [...ids],
         guaranteedCutoffAt: before(pickupAt, guaranteedLead),
-        guaranteedCapacity: day === 8 && hour === 18 ? 1 : 2,
+        guaranteedCapacity: 2,
         guaranteedRestaurantIds: [...ids],
         carryingCapacity: 5,
       };
@@ -77,7 +81,9 @@ function schedule(
 export class Run {
   generation = randomUUID();
   revision = 0;
-  now = at(8, "15:30");
+  now: string;
+  simulated = false;
+  walkthrough: { first: string; second: string; replacement: string };
   slots: Slot[];
   orders: Order[] = [];
   private saved = new Map<string, { cart: Cart; version: number }>();
@@ -87,23 +93,49 @@ export class Run {
     string,
     Partial<Pick<Item, "pricePaise" | "available">>
   >();
-  constructor(public data: Catalogue = fixtures) {
-    this.slots = schedule(data.restaurants.map((r) => r.id));
+  constructor(
+    public data: Catalogue = fixtures,
+    private clock: () => number = Date.now,
+    fridayWalkthrough = false,
+  ) {
+    this.now = new Date(clock()).toISOString();
+    let today = campusDate(this.now);
+    const weekday = new Date(today).getUTCDay();
+    // Strictly following Friday. Friday's own rehearsal can start today
+    // only if 3:30 pm IST hasn't passed yet.
+    const nextFriday = plusDays(today, (5 - weekday + 7) % 7 || 7);
+    if (fridayWalkthrough) {
+      if (weekday !== 5 || this.now > at(today, "15:30")) today = nextFriday;
+      this.now = at(today, "15:30");
+      this.simulated = true;
+    }
+    this.slots = schedule(
+      data.restaurants.map((r) => r.id),
+      today,
+    );
     for (const slot of this.slots) {
       if (slot.pooledCutoffAt <= this.now) this.freeze(slot);
     }
+    const first = this.slots.find((slot) => slot.pooledCutoffAt > this.now)!;
+    first.guaranteedCapacity = 1;
+    const secondDay = fridayWalkthrough ? plusDays(today, 7) : nextFriday;
+    const second = this.slot(secondDay + "-18");
+    const replacement = this.slot(plusDays(secondDay, 7) + "-18");
+    this.walkthrough = {
+      first: first.id,
+      second: second.id,
+      replacement: replacement.id,
+    };
     for (const r of data.restaurants) {
       const items = data.items.filter((i) => i.restaurantId === r.id);
-      this.overrides.set("22-18/" + items[0].id, {
+      this.overrides.set(replacement.id + "/" + items[0].id, {
         pricePaise: items[0].pricePaise + 1000,
       });
-      this.overrides.set("22-18/" + items[2].id, { available: false });
+      this.overrides.set(replacement.id + "/" + items[2].id, {
+        available: false,
+      });
     }
-    for (const [i, slot] of [
-      this.slot("8-18"),
-      this.slot("8-18"),
-      this.slot("15-18"),
-    ].entries()) {
+    for (const [i, slot] of [first, first, second].entries()) {
       const student = "seed" + i,
         restaurantId = slot.restaurantIds[i % 2];
       const item = data.items.find((x) => x.restaurantId === restaurantId)!;
@@ -408,6 +440,46 @@ export class Run {
       ) && target > this.now,
       "Choose a later demo event.",
     );
+    this.simulated = true;
+    this.moveTo(target);
+  }
+  // Called before every API read or mutation, including conditional polls.
+  // Slot cutoffs and pickup times all fall on exact minute boundaries.
+  syncTime() {
+    if (this.simulated) return;
+    const target = new Date(this.clock()).toISOString();
+    if (target <= this.now) return;
+    if (this.now.slice(0, 16) === target.slice(0, 16)) {
+      this.now = target;
+      return;
+    }
+    const previousDay = campusDate(this.now);
+    this.moveTo(target);
+    const today = campusDate(target);
+    if (today === previousDay) return;
+
+    // Roll forward without replacing manifests, carts, or receipt slots.
+    const existing = new Map(this.slots.map((s) => [s.id, s]));
+    const keep = new Set([
+      ...this.orders.map((o) => o.slotId),
+      ...Array.from(this.saved.values(), (d) => d.cart.slotId),
+      ...Object.values(this.walkthrough),
+    ]);
+    const past = this.slots.filter(
+      (s) => campusDate(s.pickupAt) < today && keep.has(s.id),
+    );
+    const upcoming = schedule(
+      this.data.restaurants.map((r) => r.id),
+      today,
+    ).map((slot) => {
+      const prior = existing.get(slot.id);
+      if (prior) return prior;
+      if (slot.pooledCutoffAt <= target) this.freeze(slot);
+      return slot;
+    });
+    this.slots = [...past, ...upcoming];
+  }
+  private moveTo(target: string) {
     for (const s of this.slots) {
       if (this.now < s.pooledCutoffAt && target >= s.pooledCutoffAt)
         this.freeze(s);
@@ -491,6 +563,8 @@ export class Run {
       generation: this.generation,
       revision: this.revision,
       now: this.now,
+      simulated: this.simulated,
+      walkthrough: this.walkthrough,
       studentId,
       students,
       restaurants: this.data.restaurants,

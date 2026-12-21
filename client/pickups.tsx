@@ -1,3 +1,4 @@
+import { campusDate } from "../shared/calendar";
 import { CalendarDays, Clock3, ChevronDown } from "lucide-react";
 import type { Summary, State, Mode, Draft } from "../shared/types";
 import { day, date, time, weekday, Pickup } from "./bits";
@@ -16,13 +17,16 @@ export function PickupPicker({
   mode?: Mode;
 }) {
   const { slots, now } = state;
+  const today = campusDate(now);
+  const selectedDay = campusDate(s.pickupAt);
   const days = new Map<string, Summary[]>();
   for (const slot of slots) {
-    const key = day(slot.pickupAt);
+    const key = campusDate(slot.pickupAt);
+    if (draft && key < today && key !== selectedDay) continue;
     if (!days.has(key)) days.set(key, []);
     days.get(key)!.push(slot);
   }
-  const times = days.get(day(s.pickupAt))!;
+  const times = days.get(selectedDay)!;
   const eligible = (x: Summary) =>
     !draft || Object.values(x.booking[draft.cart.restaurantId]).includes("");
   const selectDay = (key: string) => {
@@ -38,12 +42,13 @@ export function PickupPicker({
       <CalendarDays size={17} />
       <select
         aria-label="Pickup day"
-        value={day(s.pickupAt)}
+        value={selectedDay}
         onChange={(e) => selectDay(e.target.value)}
       >
         {[...days].map(([key, group]) => (
           <option key={key} value={key} disabled={!group.some(eligible)}>
-            {key === day(now) ? "Today" : weekday(group[0].pickupAt)}, {key}
+            {key === today ? "Today" : weekday(group[0].pickupAt)},{" "}
+            {day(group[0].pickupAt)}
           </option>
         ))}
       </select>

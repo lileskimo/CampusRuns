@@ -95,6 +95,8 @@ export type State = {
   generation: string;
   revision: number;
   now: string;
+  simulated: boolean;
+  walkthrough: { first: string; second: string; replacement: string };
   studentId: string;
   students: Student[];
   catalogue: Item[];

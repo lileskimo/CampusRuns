@@ -1,3 +1,4 @@
+import { recordingClock } from "./recording-time";
 import { describe, it, expect } from "vitest";
 import { Run } from "../server/run";
 import type { Mode } from "../shared/types";
@@ -40,11 +41,11 @@ function book(
   return run.submit(student, body(run, student, slotId, mode));
 }
 function failed() {
-  const r = new Run(),
-    s = r.slot("15-18");
+  const r = new Run(undefined, recordingClock),
+    s = r.slot("2027-01-15-18");
   r.advance(s.startAt);
-  const p = book(r, "A", "15-18", "i0"),
-    g = book(r, "B", "15-18", "i1", "guaranteed");
+  const p = book(r, "A", "2027-01-15-18", "i0"),
+    g = book(r, "B", "2027-01-15-18", "i1", "guaranteed");
   r.advance(s.pooledCutoffAt);
   return { r, s, p, g };
 }
@@ -71,10 +72,10 @@ describe("Campus Runs", () => {
   ])(
     "quotes a %i paise item at %i pooled and %i guaranteed",
     (pricePaise, pooled, guaranteed) => {
-      const r = new Run();
-      r.overrides.set("8-18/i0", { pricePaise });
-      const q = r.quote("A", r.slot("8-18"), {
-        slotId: "8-18",
+      const r = new Run(undefined, recordingClock);
+      r.overrides.set("2027-01-08-18/i0", { pricePaise });
+      const q = r.quote("A", r.slot("2027-01-08-18"), {
+        slotId: "2027-01-08-18",
         restaurantId: "r0",
         items: [{ id: "i0", quantity: 1 }],
       });
@@ -91,9 +92,9 @@ describe("Campus Runs", () => {
   it.each(["pooled", "guaranteed"] as const)(
     "rounds the full %s cart once and locks the booked fee",
     (mode) => {
-      const r = new Run();
-      const s = r.slot("8-18");
-      r.overrides.set("8-18/i0", { pricePaise: 10400 });
+      const r = new Run(undefined, recordingClock);
+      const s = r.slot("2027-01-08-18");
+      r.overrides.set("2027-01-08-18/i0", { pricePaise: 10400 });
       r.edit("A", "cart", r.draft("A", "cart").version, {
         slotId: s.id,
         restaurantId: "r0",
@@ -116,27 +117,29 @@ describe("Campus Runs", () => {
     },
   );
   it("counts submitted orders once, updates receipts, freezes a single two-stop route, and handles a jump", () => {
-    const r = new Run(),
-      s = r.slot("8-18");
-    cart(r, "A", "8-18", "i0");
-    const b = body(r, "A", "8-18");
+    const r = new Run(undefined, recordingClock),
+      s = r.slot("2027-01-08-18");
+    cart(r, "A", "2027-01-08-18", "i0");
+    const b = body(r, "A", "2027-01-08-18");
     expect(r.summary("A", s).count).toBe(2);
     const a = r.submit("A", b);
     expect(r.submit("A", b)).toBe(a);
     expect(r.summary("A", s).count).toBe(3);
     expect(a.status).toBe("Waiting for slot confirmation");
-    const other = book(r, "B", "8-18", "i1");
+    const other = book(r, "B", "2027-01-08-18", "i1");
     expect(a.id).not.toBe(other.id);
     expect(a.status).toBe("Confirmed");
     expect(r.state("A").orders).toEqual([a]);
     expect(r.state("B").orders).toEqual([other]);
-    expect(() => book(r, "A", "8-18", "i0", "guaranteed")).toThrow(/already/);
+    expect(() => book(r, "A", "2027-01-08-18", "i0", "guaranteed")).toThrow(
+      /already/,
+    );
     r.advance(s.pooledCutoffAt);
     expect(r.trips(s)).toHaveLength(1);
     expect(r.trips(s)[0].stops.map((x) => x.orderIds.length)).toEqual([2, 2]);
-    r.advance(r.slot("22-18").pickupAt);
+    r.advance(r.slot("2027-01-22-18").pickupAt);
     expect([a, other].every((o) => o.status === "Ready for pickup")).toBe(true);
-    expect(r.slot("15-18").pooledStatus).toBe("Cancelled");
+    expect(r.slot("2027-01-15-18").pooledStatus).toBe("Cancelled");
     expect(() => r.advance(s.pickupAt)).toThrow();
   });
   it("keeps the guarantee after failure and previews both options without charging", () => {
@@ -150,12 +153,16 @@ describe("Campus Runs", () => {
     expect(r.trips(s)[0].orderIds).toEqual([g.id]);
     expect(r.remaining(s)).toBe(1);
     const q = r.preview("A", p.id).quotes;
-    expect(q.find((x) => x.slotId === "15-18")!.guaranteed.total).toBe(34100);
-    expect(q.find((x) => x.slotId === "22-18")!.pooled.total).toBe(22100);
+    expect(q.find((x) => x.slotId === "2027-01-15-18")!.guaranteed.total).toBe(
+      34100,
+    );
+    expect(q.find((x) => x.slotId === "2027-01-22-18")!.pooled.total).toBe(
+      22100,
+    );
     expect(r.remaining(s)).toBe(1);
     expect(() => r.preview("B", p.id)).toThrow();
-    const b = body(r, "A", "22-18", "pooled", p.id);
-    const alt = body(r, "A", "15-18", "guaranteed", p.id);
+    const b = body(r, "A", "2027-01-22-18", "pooled", p.id);
+    const alt = body(r, "A", "2027-01-15-18", "guaranteed", p.id);
     const rep = r.submit("A", b);
     expect(rep.replacementForOrderId).toBe(p.id);
     expect(p).toMatchObject({ fee: 2100, total: 21000 });
@@ -181,23 +188,23 @@ describe("Campus Runs", () => {
     expect(o.status).toBe("Confirmed");
   });
   it("closes exactly at both cutoffs and keeps the cart", () => {
-    const r = new Run(),
-      s = r.slot("8-18");
-    cart(r, "A", "8-18", "i2");
-    const p = body(r, "A", "8-18"),
-      g = body(r, "A", "8-18", "guaranteed");
+    const r = new Run(undefined, recordingClock),
+      s = r.slot("2027-01-08-18");
+    cart(r, "A", "2027-01-08-18", "i2");
+    const p = body(r, "A", "2027-01-08-18"),
+      g = body(r, "A", "2027-01-08-18", "guaranteed");
     r.advance(s.pooledCutoffAt);
     expect(() => r.submit("A", p)).toThrow(/closed/);
     expect(
       r
         .preview("A", "cart")
-        .quotes.find((x: { slotId: string }) => x.slotId === "8-18")!.guaranteed
-        .reason,
+        .quotes.find((x: { slotId: string }) => x.slotId === "2027-01-08-18")!
+        .guaranteed.reason,
     ).toBe("");
     r.advance(s.guaranteedCutoffAt);
     expect(() => r.submit("A", g)).toThrow(/closed/);
     expect(
-      r.preview("A", "cart").quotes.find((x) => x.slotId === "15-18")!
+      r.preview("A", "cart").quotes.find((x) => x.slotId === "2027-01-15-18")!
         .guaranteed.reason,
     ).toBe("");
     const f = failed();
@@ -207,27 +214,27 @@ describe("Campus Runs", () => {
         .preview("A", f.p.id)
         .quotes.filter((x) => !x.guaranteed.reason)
         .map((x) => x.slotId)[0],
-    ).toEqual("15-20");
+    ).toEqual("2027-01-15-20");
   });
   it("rejects stale totals, unavailable items and invalid requests", () => {
     const { r, s, p } = failed();
-    const b = body(r, "A", "22-18", "pooled", p.id);
-    r.overrides.set("22-18/i0", { pricePaise: 25000 });
+    const b = body(r, "A", "2027-01-22-18", "pooled", p.id);
+    r.overrides.set("2027-01-22-18/i0", { pricePaise: 25000 });
     expect(() => r.submit("A", b)).toThrow(/Quote/);
-    r.overrides.set("22-18/i0", { available: false });
-    expect(() => r.submit("A", body(r, "A", "22-18", "pooled", p.id))).toThrow(
-      /unavailable/,
-    );
+    r.overrides.set("2027-01-22-18/i0", { available: false });
+    expect(() =>
+      r.submit("A", body(r, "A", "2027-01-22-18", "pooled", p.id)),
+    ).toThrow(/unavailable/);
     s.guaranteedRestaurantIds = [];
     expect(
-      r.preview("A", p.id).quotes.find((x) => x.slotId === "15-18")!.guaranteed
-        .reason,
+      r.preview("A", p.id).quotes.find((x) => x.slotId === "2027-01-15-18")!
+        .guaranteed.reason,
     ).toMatch(/Restaurant/);
     s.guaranteedCapacity = 0;
     s.guaranteedRestaurantIds = ["r0"];
     expect(
-      r.preview("A", p.id).quotes.find((x) => x.slotId === "15-18")!.guaranteed
-        .reason,
+      r.preview("A", p.id).quotes.find((x) => x.slotId === "2027-01-15-18")!
+        .guaranteed.reason,
     ).toMatch(/capacity/);
     for (const item of [
       { id: "i0", quantity: -1 },
@@ -237,7 +244,7 @@ describe("Campus Runs", () => {
     ])
       expect(() =>
         r.edit("A", "cart", 1, {
-          slotId: "22-18",
+          slotId: "2027-01-22-18",
           restaurantId: "r0",
           items: [item],
         }),
@@ -249,12 +256,12 @@ describe("Campus Runs", () => {
   it.each([true, false])(
     "co-loads only with room and freezes before later guarantees, spare=%s",
     (spare) => {
-      const r = new Run(),
-        s = r.slot("8-18");
+      const r = new Run(undefined, recordingClock),
+        s = r.slot("2027-01-08-18");
       s.pooledMinimumOrders = 3;
       s.carryingCapacity = spare ? 4 : 3;
-      book(r, "A", "8-18", "i0");
-      const g = book(r, "B", "8-18", "i1", "guaranteed");
+      book(r, "A", "2027-01-08-18", "i0");
+      const g = book(r, "B", "2027-01-08-18", "i1", "guaranteed");
       r.advance(s.pooledCutoffAt);
       expect(r.trips(s)).toHaveLength(spare ? 1 : 2);
       expect(
@@ -271,20 +278,20 @@ describe("Campus Runs", () => {
     },
   );
   it("never co-loads after freeze and accepts further pooled orders before cutoff", () => {
-    const r = new Run(),
-      s = r.slot("15-18");
+    const r = new Run(undefined, recordingClock),
+      s = r.slot("2027-01-15-18");
     s.pooledMinimumOrders = 2;
-    book(r, "A", "15-18", "i0");
+    book(r, "A", "2027-01-15-18", "i0");
     r.advance(s.pooledCutoffAt);
-    const g = book(r, "B", "15-18", "i0", "guaranteed");
+    const g = book(r, "B", "2027-01-15-18", "i0", "guaranteed");
     expect(r.trips(s)[1].orderIds).toEqual([g.id]);
-    const t = r.slot("22-18");
+    const t = r.slot("2027-01-22-18");
     t.pooledMinimumOrders = 1;
-    book(r, "A", "22-18", "i1");
-    expect(book(r, "B", "22-18", "i0").status).toBe("Confirmed");
+    book(r, "A", "2027-01-22-18", "i1");
+    expect(book(r, "B", "2027-01-22-18", "i0").status).toBe("Confirmed");
   });
   it("arbitrates concurrent HTTP requests, isolates reviewers and invalidates stale requests after reset", async () => {
-    const app = api(),
+    const app = api(undefined, () => new Run(undefined, recordingClock)),
       client = request.agent(app);
     const { body: initial } = await client.get("/api/state?student=A");
     const generation = initial.generation;
@@ -297,7 +304,7 @@ describe("Campus Runs", () => {
             draft: "cart",
             version: 0,
             cart: {
-              slotId: "8-18",
+              slotId: "2027-01-08-18",
               restaurantId: "r0",
               items: [{ id: "i0", quantity: 1 }],
             },
@@ -308,9 +315,9 @@ describe("Campus Runs", () => {
           draft: "cart",
           mode: "guaranteed",
           key: student,
-          slotId: "8-18",
+          slotId: "2027-01-08-18",
           quoteId: state.drafts.cart.quotes.find(
-            (x: { slotId: string }) => x.slotId === "8-18",
+            (x: { slotId: string }) => x.slotId === "2027-01-08-18",
           )!.guaranteed.quoteId,
         };
       }),
@@ -320,7 +327,8 @@ describe("Campus Runs", () => {
     );
     expect(responses.map((x) => x.status).sort()).toEqual([200, 409]);
     expect(
-      (await request(app).get("/api/slots/8-18?student=A")).body.remaining,
+      (await request(app).get("/api/slots/2027-01-08-18?student=A")).body
+        .remaining,
     ).toBe(1);
     const { body: fresh } = await client
       .post("/api/reset?student=B")
@@ -332,11 +340,13 @@ describe("Campus Runs", () => {
   });
 });
 it("offers nine IST pickups every day with independent cross-midnight cutoffs", () => {
-  const run = new Run();
+  const run = new Run(undefined, recordingClock);
   expect(run.slots).toHaveLength(135);
   expect(new Set(run.slots.map((s) => s.id)).size).toBe(135);
   for (let d = 8; d <= 22; d++) {
-    const today = run.slots.filter((s) => s.id.startsWith(d + "-"));
+    const today = run.slots.filter((s) =>
+      s.id.startsWith("2027-01-" + String(d).padStart(2, "0") + "-"),
+    );
     expect(
       today.map((s) =>
         new Date(s.pickupAt).toLocaleTimeString("en-GB", {
@@ -357,11 +367,13 @@ it("offers nine IST pickups every day with independent cross-midnight cutoffs", 
       "22:00",
     ]);
   }
-  const late = book(run, "A", "8-22", "i0", "guaranteed");
-  const early = book(run, "A", "9-2", "i1", "pooled");
-  const next = book(run, "A", "9-6", "i0", "guaranteed");
-  expect(run.slot("9-2").pooledCutoffAt).toBe("2027-01-08T18:30:00.000Z");
-  run.advance(run.slot("9-2").pooledCutoffAt);
+  const late = book(run, "A", "2027-01-08-22", "i0", "guaranteed");
+  const early = book(run, "A", "2027-01-09-2", "i1", "pooled");
+  const next = book(run, "A", "2027-01-09-6", "i0", "guaranteed");
+  expect(run.slot("2027-01-09-2").pooledCutoffAt).toBe(
+    "2027-01-08T18:30:00.000Z",
+  );
+  run.advance(run.slot("2027-01-09-2").pooledCutoffAt);
   expect([late.status, early.status, next.status]).toEqual([
     "Ready for pickup",
     "Cancelled",
@@ -369,15 +381,17 @@ it("offers nine IST pickups every day with independent cross-midnight cutoffs", 
   ]);
   const replace = run.submit(
     "A",
-    body(run, "A", "9-2", "guaranteed", early.id),
+    body(run, "A", "2027-01-09-2", "guaranteed", early.id),
   );
-  run.advance(run.slot("9-2").pickupAt);
+  run.advance(run.slot("2027-01-09-2").pickupAt);
   expect(replace.status).toBe("Ready for pickup");
   expect(next.status).toBe("Confirmed");
 });
 
 it("omits unchanged polls only for the same generation, student and revision", async () => {
-  const agent = request.agent(api());
+  const agent = request.agent(
+    api(undefined, () => new Run(undefined, recordingClock)),
+  );
   const state = (await agent.get("/api/state?student=A").expect(200)).body;
   const tag = [state.generation, "A", state.revision].join("/");
   await agent
