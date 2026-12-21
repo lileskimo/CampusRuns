@@ -89,11 +89,11 @@ async function walkthrough(p: Page, data = fixtures) {
       maximumFractionDigits: 2,
     });
   const fee = (extra = 0) =>
-    Math.min(39, Math.max(9, Math.round((pizza.pricePaise / 100 + extra) / 10)));
+    Math.min(50, Math.max(9, Math.round((pizza.pricePaise / 100 + extra) / 10)));
   await reset(p, data.restaurants.length);
   await layout(p, "home");
   await checkout(p, 8, pizza.name);
-  await visible(p, "10% of food subtotal · ₹9 min · ₹39 max");
+  await visible(p, "10% of food subtotal · ₹9 min · ₹50 max");
   await visible(p, "Save ₹" + (149 - fee()) + " vs guaranteed");
   await visible(p, price(fee()) + " total");
   await visible(p, price(149) + " total");

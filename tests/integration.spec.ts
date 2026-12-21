@@ -42,8 +42,8 @@ test("the menu, cart, submitted quote, receipt and trip agree for a multi-item o
     ),
   ).toBe(true);
   expect(quote.subtotal).toBe(64700);
-  expect(quote.pooled).toMatchObject({ fee: 3900, total: 68600 });
-  await expect(p.locator(".fee-saving")).toHaveText("Save ₹110 vs guaranteed");
+  expect(quote.pooled).toMatchObject({ fee: 5000, total: 69700 });
+  await expect(p.locator(".fee-saving")).toHaveText("Save ₹99 vs guaranteed");
   expect(quote.guaranteed).toMatchObject({
     fee: 14900,
     total: 79600,
@@ -230,7 +230,7 @@ test("a stale cart edit is rejected and the winning quantities and prices are re
     "Cart changed in another tab",
   );
   await expect(p.locator(".qty")).toHaveText("3");
-  await expect(button(p, "Place order · ₹606")).toBeEnabled();
+  await expect(button(p, "Place order · ₹617")).toBeEnabled();
   await p.reload();
   await expect(p.locator(".qty")).toHaveText("3");
   expect((await read<Draft>(p, "quotes/cart")).version).toBe(version + 1);

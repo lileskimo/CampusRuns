@@ -58,7 +58,11 @@ describe("Campus Runs", () => {
     [18750, 1900],
     [38499, 3800],
     [38500, 3900],
-    [99000, 3900],
+    [44500, 4500],
+    [49499, 4900],
+    [49500, 5000],
+    [50000, 5000],
+    [99000, 5000],
   ])("quotes a %i paise cart with a %i paise pooled fee", (pricePaise, fee) => {
     const r = new Run();
     r.overrides.set("8-18/i0", { pricePaise });

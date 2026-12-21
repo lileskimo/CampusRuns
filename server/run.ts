@@ -51,7 +51,7 @@ function schedule(
         pooledCutoffAt: before(pickupAt, pooledLead),
         pooledMinimumOrders: 4,
         pooledStatus: "Pooling",
-        pooledPricing: { percent: 10, minimumPaise: 900, maximumPaise: 3900 },
+        pooledPricing: { percent: 10, minimumPaise: 900, maximumPaise: 5000 },
         restaurantIds: [...ids],
         guaranteedCutoffAt: before(pickupAt, guaranteedLead),
         guaranteedFeePaise: 14900,
