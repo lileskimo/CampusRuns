@@ -753,6 +753,18 @@ for (const recovery of ["guaranteed", "pooled"]) {
         await expect(p.getByRole("tooltip")).toBeVisible();
         await shot("02-pool-confidence");
         await p.locator(".confidence summary").click();
+        await p.getByRole("radio", { name: /Guaranteed delivery/ }).check();
+        await expect(p.locator(".checkout .progress, .confidence")).toHaveCount(
+          0,
+        );
+        await expect(p.locator(".checkout")).not.toContainText(
+          /₹1,731|₹2,000|students joined/,
+        );
+        await expect(p.locator(".slots")).not.toContainText(/₹|Confirmed/);
+        await expect(btn(p, "Place order · ₹289")).toBeEnabled();
+        await p.getByRole("radio", { name: /Pooled delivery/ }).check();
+        await visible(p, "₹1,731 / ₹2,000");
+        await visible(p, "High likelihood of confirmation");
         await btn(p, "Demo controls").click();
         await p.getByLabel("Simulated history").selectOption("launch");
         await expect(p.locator(".confidence")).toHaveCount(0);
@@ -804,6 +816,10 @@ for (const recovery of ["guaranteed", "pooled"]) {
         await shot("06-cancellation");
         await link(p, "Switch to guaranteed").click();
         await visible(p, "Confirm replacement · ₹289");
+        await expect(p.locator(".checkout .progress")).toHaveCount(0);
+        await expect(p.locator(".checkout")).not.toContainText(
+          /Pool cancelled|short at cutoff/,
+        );
         await shot("07-switch-to-guaranteed");
         await jump(p, "Recovery midpoint");
         await visible(p, "15 minutes remaining");

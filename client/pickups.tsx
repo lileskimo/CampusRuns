@@ -118,9 +118,11 @@ export function PickupPicker({
                     ? "Guaranteed"
                     : booking.guaranteed || original
                       ? "Pooled only"
-                      : x.pooledStatus === "Confirmed"
-                        ? "Confirmed"
-                        : money(x.pooledSubtotalPaise) + " pooled";
+                      : mode === "guaranteed"
+                        ? "Available"
+                        : x.pooledStatus === "Confirmed"
+                          ? "Confirmed"
+                          : money(x.pooledSubtotalPaise) + " pooled";
           return (
             <button
               type="button"

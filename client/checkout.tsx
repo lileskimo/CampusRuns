@@ -281,7 +281,11 @@ export function Checkout({
           />
         </section>
         <section className="stack">
-          <Progress key={s.id} s={s} now={state.now} checkout />
+          {mode === "pooled" ? (
+            <Progress key={s.id} s={s} now={state.now} checkout />
+          ) : (
+            <h2>Delivery options</h2>
+          )}
           <fieldset aria-label="Delivery options" className="stack small">
             {(["pooled", "guaranteed"] as const).map((m) => {
               const pooled = m === "pooled",
@@ -321,13 +325,14 @@ export function Checkout({
                       {pooled ? <Users size={20} /> : <ShieldCheck size={20} />}
                       <h3>{modeLabel(m)}</h3>
                     </div>
-                    <p>
-                      {pooled
-                        ? poolExplanation(s, q)
-                        : "Pay in full now. Your pickup is secured even if you’re the only order. Book by " +
-                          time(s.guaranteedCutoffAt) +
-                          "."}
-                    </p>
+                    {pooled ? (
+                      mode === "pooled" && <p>{poolExplanation(s, q)}</p>
+                    ) : (
+                      <p>
+                        Pay in full now. Your pickup is secured even if you’re
+                        the only order. Book by {time(s.guaranteedCutoffAt)}.
+                      </p>
+                    )}
                     <div className="between">
                       <span>{money(opt.fee)} delivery fee</span>
                       <b>{money(opt.total)} total</b>
