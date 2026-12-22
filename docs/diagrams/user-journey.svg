@@ -1,0 +1,137 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="820" viewBox="0 0 1000 820" role="img" aria-labelledby="title desc">
+  <title id="title">Campus Runs · An ₹89 pizza for 6 pm</title>
+  <desc id="desc">Students can pay ₹289 for guaranteed delivery or join a pool for ₹109. Only pooled food counts towards the ₹2,000 target. If the pool falls short at 4 pm, the order is cancelled at no charge. The student can switch to guaranteed before 4:30 pm if eligible, select a later pool, or do nothing.</desc>
+  <style>
+    text { font-family: "Segoe UI", Arial, "DejaVu Sans", sans-serif; fill: #252523 }
+    .heading { font-size: 30px; font-weight: 700; letter-spacing: -.8px }
+    .label { font-size: 23px; font-weight: 700; letter-spacing: -.4px }
+    .body { font-size: 20px; fill: #504c47 }
+    .small { font-size: 18px; fill: #655f59 }
+    .branch { font-size: 18px; font-weight: 700 }
+    .orange { fill: #b8420a }
+    .navy { fill: #304f77 }
+    .red { fill: #a33728 }
+    .green { fill: #116446 }
+    .icon { fill: none; stroke: currentColor; stroke-width: 2; stroke-linejoin: round; stroke-linecap: round }
+    .wire { fill: none; stroke-width: 2.5; stroke-linecap: round; stroke-linejoin: round }
+  </style>
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto">
+      <path d="M0 0 10 5 0 10Z" fill="#847c72"/>
+    </marker>
+    <marker id="yes" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto">
+      <path d="M0 0 10 5 0 10Z" fill="#248461"/>
+    </marker>
+    <marker id="no" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto">
+      <path d="M0 0 10 5 0 10Z" fill="#bc5444"/>
+    </marker>
+  </defs>
+
+  <rect x="1" y="1" width="998" height="818" rx="26" fill="#fffcf8" stroke="#e8e1d9" stroke-width="2"/>
+
+  <!-- The same cart and pickup lead to two quotes. -->
+  <g transform="translate(295 30)">
+    <rect width="64" height="64" rx="19" fill="#ed560e"/>
+    <g class="icon" color="white" transform="translate(12 12) scale(1.67)">
+      <path d="M3 21 10 3a14 14 0 0 1 11 11ZM9 6a12 12 0 0 1 9 9"/>
+      <circle cx="11.5" cy="11.5" r="1.3"/><path d="M8.5 16h.01m5.5-1h.01"/>
+    </g>
+    <text class="heading" x="84" y="27">₹89 pizza · 6 pm pickup</text>
+    <text class="body" x="84" y="57">Sardarpura → IIT Jodhpur · 25 km</text>
+  </g>
+  <g class="wire" stroke="#847c72" marker-end="url(#arrow)">
+    <path d="M500 111v8q0 10-10 10H272q-14 0-14 14v15"/>
+    <path d="M500 111v8q0 10 10 10h218q14 0 14 14v15"/>
+  </g>
+
+  <!-- Pooled and guaranteed checkout -->
+  <rect x="34" y="164" width="448" height="191" rx="19" fill="#fff" stroke="#efb28f" stroke-width="2"/>
+  <g transform="translate(58 186)">
+    <rect width="44" height="44" rx="13" fill="#ffebdc"/>
+    <g class="icon" color="#bc460c" transform="translate(9 9) scale(1.08)">
+      <circle cx="9" cy="7" r="4"/><path d="M2 21v-2a5 5 0 0 1 5-5h4a5 5 0 0 1 5 5v2m1-18a4 4 0 0 1 0 8m1 3a5 5 0 0 1 4 5v2"/>
+    </g>
+  </g>
+  <text class="heading" x="117" y="218">Pooled</text>
+  <text class="heading orange" x="457" y="218" text-anchor="end">₹109</text>
+  <text class="body" x="59" y="260">₹20 delivery · Book before 4 pm</text>
+  <path d="M59 277H457" stroke="#e8e1d9"/>
+  <text class="body" x="59" y="306">Pay only when pooled food reaches</text>
+  <text class="body" x="59" y="332">₹2,000. Delivery fees don’t count.</text>
+
+  <rect x="518" y="164" width="448" height="191" rx="19" fill="#fff" stroke="#b5c6d9" stroke-width="2"/>
+  <g transform="translate(542 186)">
+    <rect width="44" height="44" rx="13" fill="#e9f0f8"/>
+    <g class="icon" color="#304f77" transform="translate(9 9) scale(1.08)">
+      <path d="M12 2 3.7 5.5V11q0 7 8.3 11 8.3-4 8.3-11V5.5ZM8 12l3 3 5-6"/>
+    </g>
+  </g>
+  <text class="heading" x="601" y="218">Guaranteed</text>
+  <text class="heading navy" x="941" y="218" text-anchor="end">₹289</text>
+  <text class="body" x="543" y="260">₹200 delivery · Book before 4:30 pm</text>
+  <path d="M543 277H941" stroke="#e8e1d9"/>
+  <text class="body" x="543" y="306">Pay at checkout after availability,</text>
+  <text class="body" x="543" y="332">stock and rider capacity checks.</text>
+
+  <!-- Separate outcomes. The pool cannot cancel a guarantee. -->
+  <path class="wire" stroke="#bc5444" d="M164 355V451" marker-end="url(#no)"/>
+  <g class="wire" stroke="#248461" marker-end="url(#yes)">
+    <path d="M360 355v36q0 14 14 14h218q14 0 14 14v32"/>
+    <path d="M828 355v96"/>
+  </g>
+  <g text-anchor="middle">
+    <rect x="53" y="387" width="222" height="35" rx="17" fill="#fffcf8"/>
+    <text class="branch red" x="164" y="411">Below ₹2,000 at 4 pm</text>
+    <text class="branch green" x="483" y="393">₹2,000 reached</text>
+    <rect x="739" y="387" width="178" height="35" rx="17" fill="#fffcf8"/>
+    <text class="branch green" x="828" y="411">Confirmed</text>
+  </g>
+
+  <rect x="34" y="457" width="448" height="104" rx="18" fill="#fff0eb" stroke="#f0c6ba"/>
+  <g class="icon" color="#a33728" transform="translate(58 487) scale(1.75)">
+    <circle cx="12" cy="12" r="10"/><path d="m9 9 6 6m0-6-6 6"/>
+  </g>
+  <text class="label red" x="118" y="503">Pool cancelled</text>
+  <text class="body" x="118" y="533">₹0 charged · Choose what’s next</text>
+  <rect x="518" y="457" width="448" height="104" rx="18" fill="#e6f6ed" stroke="#b0dcc7"/>
+  <g class="icon" color="#116446" transform="translate(542 487) scale(1.75)">
+    <circle cx="12" cy="12" r="10"/><path d="m7.5 12 3 3 6-6"/>
+  </g>
+  <text class="label green" x="602" y="503">6 pm campus pickup</text>
+  <text class="body" x="602" y="533">Collect your labelled order.</text>
+
+  <!-- Only a cancelled pool has recovery branches. -->
+  <g class="wire" stroke="#847c72">
+    <path d="M258 561v35"/>
+    <path d="M258 596h-66q-14 0-14 14v18" marker-end="url(#arrow)"/>
+    <path d="M258 596h550q14 0 14 14v18" marker-end="url(#arrow)"/>
+    <path d="M486 596q14 0 14 14v18" marker-end="url(#arrow)"/>
+  </g>
+  <g fill="#fff" stroke="#ded7ce" stroke-width="1.5">
+    <rect x="34" y="634" width="288" height="152" rx="18"/>
+    <rect x="356" y="634" width="288" height="152" rx="18"/>
+    <rect x="678" y="634" width="288" height="152" rx="18"/>
+  </g>
+  <g class="icon">
+    <g transform="translate(164 650) scale(1.16)" color="#304f77">
+      <circle cx="12" cy="12" r="9.5"/><path d="M12 6v6l4 2"/>
+    </g>
+    <g transform="translate(486 650) scale(1.16)" color="#b8420a">
+      <rect x="3" y="5" width="18" height="16" rx="3"/><path d="M3 10h18M8 3v4m8-4v4M9 15.5h6m-2.5-2.5 2.5 2.5-2.5 2.5"/>
+    </g>
+    <g transform="translate(808 650) scale(1.16)" color="#655f59">
+      <circle cx="12" cy="12" r="9.5"/><path d="M8 12h8"/>
+    </g>
+  </g>
+  <g text-anchor="middle">
+    <text class="label" x="178" y="708">Keep 6 pm</text>
+    <text class="small" x="178" y="737">Switch to guaranteed for</text>
+    <text class="small" x="178" y="761">₹289 before 4:30 if eligible.</text>
+    <text class="label" x="500" y="708">Join a later pool</text>
+    <text class="small" x="500" y="737">Review the new total</text>
+    <text class="small" x="500" y="761">and confirm the change.</text>
+    <text class="label" x="822" y="708">Do nothing</text>
+    <text class="small" x="822" y="737">The order stays cancelled.</text>
+    <text class="small" x="822" y="761">You pay ₹0.</text>
+  </g>
+</svg>

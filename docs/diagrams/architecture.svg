@@ -1,0 +1,123 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="770" viewBox="0 0 1000 770" role="img" aria-labelledby="title desc">
+  <title id="title">Campus Runs · Catalogue preparation and app architecture</title>
+  <desc id="desc">Before the demo, a read-only importer retrieves restaurant and menu data from Swiggy Food MCP. The app loads a bundled copy at startup. During the demo, the React client exchanges requests and JSON responses with Express. A session cookie selects the in-memory simulation that manages orders, Pool Confidence and trip planning.</desc>
+  <style>
+    text { font-family: "Segoe UI", Arial, "DejaVu Sans", sans-serif; fill: #252523 }
+    .stage { font-size: 18px; font-weight: 700; fill: #a53c08; letter-spacing: 1.5px }
+    .heading { font-size: 27px; font-weight: 700; letter-spacing: -.7px }
+    .label { font-size: 23px; font-weight: 700; letter-spacing: -.4px }
+    .body { font-size: 20px; fill: #504c47 }
+    .small { font-size: 18px; fill: #58544e }
+    .icon { fill: none; stroke: currentColor; stroke-width: 2; stroke-linejoin: round; stroke-linecap: round }
+    .wire { fill: none; stroke: #847c72; stroke-width: 2.5; stroke-linecap: round; stroke-linejoin: round }
+  </style>
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto">
+      <path d="M0 0 10 5 0 10Z" fill="#847c72"/>
+    </marker>
+  </defs>
+
+  <rect x="1" y="1" width="998" height="768" rx="26" fill="#fffcf8" stroke="#e8e1d9" stroke-width="2"/>
+
+  <!-- Read-only import, outside the running application. -->
+  <text class="stage" x="35" y="48">BEFORE THE DEMO</text>
+  <text class="small" x="965" y="48" text-anchor="end">Optional catalogue import</text>
+  <rect x="34" y="72" width="932" height="166" rx="19" fill="#fff" stroke="#ded7ce" stroke-width="1.5"/>
+  <g class="wire" marker-end="url(#arrow)">
+    <path d="M305 155h72"/>
+    <path d="M623 155h72"/>
+  </g>
+  <g class="icon">
+    <g transform="translate(160 94) scale(1.5)" color="#bc460c">
+      <path d="M3 10 5 3h14l2 7M5 13v8h14v-8M9 21v-6h6v6M3 10a3 3 0 0 0 6 0 3 3 0 0 0 6 0 3 3 0 0 0 6 0M10 3l-1 7m5-7 1 7"/>
+    </g>
+    <g transform="translate(482 94) scale(1.5)" color="#bc460c">
+      <path d="M12 2v13m-5-5 5 5 5-5M3 15v4q0 2 2 2h14q2 0 2-2v-4"/>
+    </g>
+    <g transform="translate(804 94) scale(1.5)" color="#bc460c">
+      <path d="M3 7 12 2l9 5v10l-9 5-9-5ZM3 7l9 5 9-5m-9 5v10M7.5 4.5l9 5"/>
+    </g>
+  </g>
+  <g text-anchor="middle">
+    <text class="label" x="178" y="166">Swiggy Food MCP</text>
+    <text class="small" x="178" y="198">Restaurant and dish search</text>
+    <text class="label" x="500" y="166">Read-only import</text>
+    <text class="small" x="500" y="198">Private menu snapshot</text>
+    <text class="label" x="822" y="166">Bundled catalogue</text>
+    <text class="small" x="822" y="198">Menu and photos in offline/</text>
+  </g>
+
+  <!-- The server reads saved files once. Checkout does not call Swiggy. -->
+  <text class="stage" x="35" y="288">DURING THE DEMO</text>
+  <path class="wire" d="M822 238v72" stroke-dasharray="5 6" marker-end="url(#arrow)"/>
+  <text class="small" x="802" y="283" text-anchor="end">Load at startup</text>
+  <rect x="34" y="316" width="364" height="178" rx="19" fill="#fff" stroke="#b5c6d9" stroke-width="2"/>
+  <rect x="602" y="316" width="364" height="178" rx="19" fill="#fff" stroke="#efb28f" stroke-width="2"/>
+  <g transform="translate(58 339)">
+    <rect width="44" height="44" rx="13" fill="#e9f0f8"/>
+    <g class="icon" color="#304f77" transform="translate(9 9) scale(1.08)">
+      <rect x="2" y="3" width="20" height="18" rx="3"/>
+      <path d="M2 9h20M6 6h.01M9 6h.01m3 0h.01"/>
+    </g>
+  </g>
+  <text class="heading" x="116" y="370">React client</text>
+  <path d="M58 401h316M626 401h316" stroke="#e8e1d9"/>
+  <text class="body" x="59" y="434">Students browse, order and</text>
+  <text class="body" x="59" y="462">track pickup in the browser.</text>
+
+  <g transform="translate(626 339)">
+    <rect width="44" height="44" rx="13" fill="#ffebdc"/>
+    <g class="icon" color="#bc460c" transform="translate(9 9) scale(1.08)">
+      <rect x="2" y="3" width="20" height="7" rx="2"/><rect x="2" y="14" width="20" height="7" rx="2"/>
+      <path d="M6 6.5h.01m-.01 11h.01"/>
+    </g>
+  </g>
+  <text class="heading" x="684" y="370">Express API</text>
+  <text class="body" x="627" y="434">Node.js keeps one simulation</text>
+  <text class="body" x="627" y="462">in memory per session.</text>
+
+  <g class="wire" marker-end="url(#arrow)">
+    <path d="M409 383h182"/>
+    <path d="M591 427H409"/>
+  </g>
+  <g text-anchor="middle">
+    <text class="small" x="500" y="369">HTTP requests</text>
+    <text class="small" x="500" y="458">JSON responses</text>
+  </g>
+
+  <!-- All three responsibilities belong to the same application. -->
+  <g class="wire">
+    <path d="M784 494v43"/>
+    <path d="M784 537h24q14 0 14 14v21" marker-end="url(#arrow)"/>
+    <path d="M784 537H192q-14 0-14 14v21" marker-end="url(#arrow)"/>
+    <path d="M514 537q-14 0-14 14v21" marker-end="url(#arrow)"/>
+  </g>
+  <g fill="#fff" stroke="#ded7ce" stroke-width="1.5">
+    <rect x="34" y="578" width="288" height="158" rx="18"/>
+    <rect x="356" y="578" width="288" height="158" rx="18"/>
+    <rect x="678" y="578" width="288" height="158" rx="18"/>
+  </g>
+  <g class="icon" color="#13734f">
+    <g transform="translate(162 595) scale(1.33)">
+      <path d="M5 22V2l3 2 4-2 4 2 3-2v20l-3-2-4 2-4-2ZM9 9h6m-6 5h6"/>
+    </g>
+    <g transform="translate(484 595) scale(1.33)">
+      <path d="M2 18 9 11l4 4 9-9m-7 0h7v7"/>
+    </g>
+    <g transform="translate(806 595) scale(1.33)">
+      <circle cx="5.5" cy="5.5" r="3"/><circle cx="18.5" cy="18.5" r="3"/>
+      <path d="M8.5 5.5H18a3.25 3.25 0 0 1 0 6.5H6a3.25 3.25 0 0 0 0 6.5h9.5"/>
+    </g>
+  </g>
+  <g text-anchor="middle">
+    <text class="label" x="178" y="658">Orders</text>
+    <text class="small" x="178" y="689">Quotes, confirmation,</text>
+    <text class="small" x="178" y="713">cutoffs and rebooking</text>
+    <text class="label" x="500" y="658">Pool Confidence</text>
+    <text class="small" x="500" y="689">Live pool progress and</text>
+    <text class="small" x="500" y="713">simulated history</text>
+    <text class="label" x="822" y="658">Trip planning</text>
+    <text class="small" x="822" y="689">Rider capacity, routes</text>
+    <text class="small" x="822" y="713">and trip economics</text>
+  </g>
+</svg>
