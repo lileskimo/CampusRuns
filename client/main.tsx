@@ -880,29 +880,23 @@ function App() {
                 </b>
                 <Pickup s={t} />
               </div>
-              <Progress
-                key={t.id}
-                now={now}
-                s={t}
-                receipt
-                previous={previous}
-              />
-              {cancelled ? (
-                <small>
-                  The pool missed its {money(t.pooledMinimumPaise)} food
-                  threshold at {time(t.pooledCutoffAt)}. Guaranteed orders still
-                  go ahead.
-                </small>
-              ) : (
-                <small>
-                  {o.deliveryMode === "guaranteed"
-                    ? "Your guarantee is independent of pooled demand. Sharing a trip never changes your fee."
-                    : o.status === "Waiting for slot confirmation"
-                      ? "We’ll confirm by " +
-                        time(t.pooledCutoffAt) +
-                        " or cancel at no charge."
-                      : "Your pool is confirmed. We assign delivery trips at the pooled cutoff."}
-                </small>
+              {o.deliveryMode === "pooled" && (
+                <>
+                  <Progress
+                    key={t.id}
+                    now={now}
+                    s={t}
+                    receipt
+                    previous={previous}
+                  />
+                  <small>
+                    {cancelled
+                      ? `The pool missed its ${money(t.pooledMinimumPaise)} food threshold at ${time(t.pooledCutoffAt)}. Guaranteed orders still go ahead.`
+                      : o.status === "Waiting for slot confirmation"
+                        ? `We’ll confirm by ${time(t.pooledCutoffAt)} or cancel at no charge.`
+                        : "Your pool is confirmed. We assign delivery trips at the pooled cutoff."}
+                  </small>
+                </>
               )}
             </div>
 

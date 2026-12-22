@@ -145,11 +145,13 @@ async function walkthrough(p: Page, data = fixtures) {
   await visible(p, imported ? "₹1,100 / ₹2,000" : "₹1,005 / ₹2,000");
   await switchUser(p, "B");
   await book(p, 15, second.name, true);
-  await visible(p, "2 students joined");
-  await visible(p, imported ? "₹1,100 / ₹2,000" : "₹1,005 / ₹2,000");
   await visible(p, "Guaranteed for Friday at 6:00 pm");
+  await expect(p.locator(".receipt")).not.toContainText(/pool/i);
+  await expect(p.getByRole("progressbar")).toHaveCount(0);
   await visible(p, "₹200");
   await link(p, "Run fulfilment").click();
+  await visible(p, "2 students joined");
+  await visible(p, imported ? "₹1,100 / ₹2,000" : "₹1,005 / ₹2,000");
   await btn(p, "Pooled cutoff").click();
   await visible(p, "Pool cancelled");
   await visible(p, "Dedicated trip");
@@ -788,8 +790,9 @@ for (const recovery of ["guaranteed", "pooled"]) {
         await p.getByRole("radio", { name: /Guaranteed delivery/ }).check();
         await btn(p, "Place order · ₹380").click();
         await visible(p, "Amount charged · ₹380");
-        await visible(p, "₹1,100 / ₹2,000");
+        await expect(p.locator(".progress, .confidence")).toHaveCount(0);
         await link(p, "Run fulfilment").click();
+        await visible(p, "₹1,100 / ₹2,000");
         await btn(p, "Pooled cutoff").click();
         await visible(p, "Pool cancelled");
         await expect(p.locator(".bag")).toHaveText("CR1007 · Guaranteed");
@@ -807,6 +810,8 @@ for (const recovery of ["guaranteed", "pooled"]) {
         if (mobile) {
           await btn(p, "Confirm replacement · ₹289").click();
           await visible(p, "Amount charged · ₹289");
+          await expect(p.locator(".receipt")).not.toContainText(/pool/i);
+          await expect(p.locator(".progress, .confidence")).toHaveCount(0);
           await visible(p, "Replaces CR1006");
           await link(p, "Run fulfilment").click();
           await visible(p, "Guaranteed trip · 2 bags");
