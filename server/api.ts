@@ -1,6 +1,7 @@
 import express, { type Response } from "express";
 import { gzipSync } from "node:zlib";
 import { randomUUID } from "node:crypto";
+import type { Assumptions } from "../shared/types";
 import { Run, Problem, check } from "./run";
 import { existsSync } from "node:fs";
 import { fixtures, localPhoto } from "./catalogue";
@@ -28,7 +29,8 @@ const serverTime =
 
 export function api(
   data = fixtures,
-  createRun = (walkthrough = false) => new Run(data, serverTime, walkthrough),
+  createRun = (walkthrough = false, assumptions?: Assumptions) =>
+    new Run(data, serverTime, walkthrough, assumptions),
   imageRoot = ".catalogue",
 ) {
   const app = express();
@@ -116,13 +118,49 @@ export function api(
     run.demoOrder(body.slotId, body.pooledSubtotalPaise);
     sendState(res, run.state(student));
   });
+  app.post("/api/confidence", ({ body }, res) => {
+    const { run, student } = res.locals;
+    run.setScenario(body.slotId, body.scenario);
+    sendState(res, run.state(student));
+  });
   app.post("/api/clock", ({ body }, res) => {
     const { run, student } = res.locals;
     run.advance(body.target);
     sendState(res, run.state(student));
   });
   app.post("/api/reset", (req, res) => {
-    const fresh = createRun(req.body.walkthrough === true);
+    let assumptions: Assumptions | undefined;
+    if (req.body.assumptions) {
+      const {
+        distanceKm,
+        bagsPerRider,
+        foodRate,
+        payoutPaise,
+        exceptionPaise,
+      } = req.body.assumptions;
+      check(
+        Number.isFinite(distanceKm) &&
+          distanceKm >= 0 &&
+          Number.isSafeInteger(bagsPerRider) &&
+          bagsPerRider > 0 &&
+          Number.isFinite(foodRate) &&
+          foodRate >= 0 &&
+          foodRate <= 1 &&
+          Number.isSafeInteger(payoutPaise) &&
+          payoutPaise >= 0 &&
+          Number.isSafeInteger(exceptionPaise) &&
+          exceptionPaise >= 0,
+        "Check the illustrative route and cost assumptions.",
+      );
+      assumptions = {
+        distanceKm,
+        bagsPerRider,
+        foodRate,
+        payoutPaise,
+        exceptionPaise,
+      };
+    }
+    const fresh = createRun(req.body.walkthrough === true, assumptions);
     Object.assign(res.locals.run, fresh);
     sendState(res, fresh.state("A"));
   });

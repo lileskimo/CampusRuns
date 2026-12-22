@@ -1,6 +1,8 @@
 import { useLayoutEffect, useRef, type ReactNode } from "react";
 import {
   MapPin,
+  Info,
+  TrendingUp,
   Users,
   CalendarDays,
   ChevronLeft,
@@ -25,8 +27,24 @@ export function deliveryPriceLabel(
   rule: Summary["deliveryPricing"],
   mode: Mode,
 ) {
-  const { basePaise, capPaise } = rule[mode];
-  return `${money(basePaise)} up to ${money(rule.baseThroughPaise)}, rising to a ${money(capPaise)} cap at ${money(rule.capAtPaise)}`;
+  return `${money(rule[mode])} for ${rule.distanceKm} km · No order minimum`;
+}
+export function remainingTime(now: string, end: string) {
+  const mins = Math.ceil((Date.parse(end) - Date.parse(now)) / 60000);
+  if (mins <= 0) return "Closed";
+  if (mins < 60)
+    return mins + (mins === 1 ? " minute" : " minutes") + " remaining";
+  const hours = Math.floor(mins / 60);
+  const days = Math.floor(hours / 24);
+  return (
+    [
+      days && days + (days === 1 ? " day" : " days"),
+      hours % 24 && (hours % 24) + "h",
+      mins % 60 && (mins % 60) + "m",
+    ]
+      .filter(Boolean)
+      .join(" ") + " remaining"
+  );
 }
 const formats = new Map<string, Intl.DateTimeFormat>();
 function format(v: string, opts: Intl.DateTimeFormatOptions) {
@@ -57,7 +75,7 @@ export const status = (o: Order, s: Summary) =>
   o.status === "Ready for pickup"
     ? "Your food is ready for pickup"
     : o.status === "Cancelled"
-      ? "Slot cancelled · You weren’t charged."
+      ? "Pool cancelled · You weren’t charged."
       : o.deliveryMode === "guaranteed"
         ? "Guaranteed for " + weekday(s.pickupAt) + " at " + time(s.pickupAt)
         : o.status;
@@ -119,12 +137,16 @@ export function Modal({
   );
 }
 export function Progress({
+  now,
   s,
   previous,
+  receipt = false,
   checkout = false,
 }: {
   s: Summary;
+  now: string;
   previous?: number;
+  receipt?: boolean;
   checkout?: boolean;
 }) {
   const amount = s.pooledSubtotalPaise;
@@ -165,6 +187,8 @@ export function Progress({
       <div className="between wrap">
         {checkout ? (
           <h2>Delivery options</h2>
+        ) : receipt ? (
+          <h3>Pooled food</h3>
         ) : (
           <strong className="time">{time(s.pickupAt)}</strong>
         )}
@@ -214,9 +238,34 @@ export function Progress({
           ? money(gap) + " short at cutoff"
           : gap > 0
             ? money(gap) + " more to confirm"
-            : "Minimum reached"}{" "}
-        · Demo pool
+            : "Threshold reached"}{" "}
+        ·{" "}
+        {now < s.pooledCutoffAt
+          ? remainingTime(now, s.pooledCutoffAt)
+          : "Booking closed"}
       </small>
+      {s.confidence && (
+        <details className={"confidence " + s.confidence}>
+          <summary
+            aria-label={
+              "Pool Confidence · " +
+              s.confidence +
+              " likelihood of confirmation · Simulated"
+            }
+          >
+            <TrendingUp size={18} />
+            <b>{s.confidence} likelihood of confirmation</b>
+            <span>Simulated</span>
+            <Info size={16} />
+          </summary>
+          <p role="tooltip">
+            <b>Pool Confidence</b> uses simulated fulfilment and demand for
+            similar days and pickup times at {s.campusName} and {s.cluster},
+            plus pooled food, time left and orders in the last 15 minutes. Only
+            reaching {money(target)} in pooled food confirms this pool.
+          </p>
+        </details>
+      )}
     </div>
   );
 }
@@ -288,6 +337,9 @@ export function Route({
                     ?.name
                 }
               </b>
+              <small>
+                Simulated prep · {s.kitchens[stop.restaurantId].prepMinutes} min
+              </small>
               <div className="row wrap">
                 {stop.orderIds.map((id) => (
                   <span key={id} className="bag">

@@ -89,23 +89,16 @@ async function walkthrough(p: Page, data = fixtures) {
     (pizza.pricePaise / 100 + extra).toLocaleString("en-IN", {
       maximumFractionDigits: 2,
     });
-  const fraction = (paise: number) =>
-    Math.max(0, Math.min(1, (paise / 100 - 100) / 1900));
-  const pooled = (extra = 0) =>
-    Math.round(15 + 135 * fraction(pizza.pricePaise + extra * 100));
-  const guaranteed = (paise: number) => Math.round(150 + 50 * fraction(paise));
-  const pizzaGuarantee = guaranteed(pizza.pricePaise);
   await reset(p, data.restaurants.length);
   await layout(p, "home");
   await checkout(p, 8, pizza.name);
   const imported = data.restaurants[0].name === "La Pino'z Pizza";
   await visible(p, imported ? "₹1,731 / ₹2,000" : "₹1,642 / ₹2,000");
   await visible(p, "2 students joined");
-  await visible(p, "₹15 up to ₹100, rising to a ₹150 cap at ₹2,000");
-  await visible(p, "₹150 up to ₹100, rising to a ₹200 cap at ₹2,000");
-  await visible(p, "Save ₹" + (pizzaGuarantee - pooled()) + " vs guaranteed");
-  await visible(p, price(pooled()) + " total");
-  await visible(p, price(pizzaGuarantee) + " total");
+  await visible(p, "25 km · No order minimum");
+  await visible(p, "Save ₹180 vs guaranteed");
+  await visible(p, price(20) + " total");
+  await visible(p, price(200) + " total");
   await layout(p, "checkout");
   await btn(p, "Place order").click();
   await visible(p, "Waiting for slot confirmation");
@@ -155,32 +148,32 @@ async function walkthrough(p: Page, data = fixtures) {
   await visible(p, "2 students joined");
   await visible(p, imported ? "₹1,100 / ₹2,000" : "₹1,005 / ₹2,000");
   await visible(p, "Guaranteed for Friday at 6:00 pm");
-  await visible(p, "₹" + guaranteed(second.pricePaise));
+  await visible(p, "₹200");
   await link(p, "Run fulfilment").click();
   await btn(p, "Pooled cutoff").click();
   await visible(p, "Pool cancelled");
   await visible(p, "Dedicated trip");
   await expect(p.locator(".bag")).toHaveText(["CR1007 · Guaranteed"]);
   await btn(p, "Student A · CR1006").click();
-  await visible(p, "Slot cancelled · You weren’t charged.");
+  await visible(p, "Pool cancelled · You weren’t charged.");
   await visible(p, imported ? "₹900 short at cutoff" : "₹995 short at cutoff");
   await layout(p, "cancel");
   await link(p, "Switch to guaranteed").click();
-  await visible(p, "Confirm replacement · " + price(pizzaGuarantee));
+  await visible(p, "Confirm replacement · " + price(200));
   await p.reload();
-  await visible(p, "Confirm replacement · " + price(pizzaGuarantee));
+  await visible(p, "Confirm replacement · " + price(200));
   await link(p, "Order CR1006").click();
   await link(p, "Choose another pooled").click();
   await selectTime(p, 22, 18);
   await visible(p, price(10) + " each");
-  await visible(p, "Confirm replacement · " + price(10 + pooled(10)));
+  await visible(p, "Confirm replacement · " + price(30));
   await layout(p, "recovery");
   await btn(p, "Confirm replacement").click();
   await visible(p, "Order CR1008");
   await visible(p, "1 student joined");
   await visible(p, price(10) + " / ₹2,000");
   await link(p, "View original").click();
-  await visible(p, "Slot cancelled · You weren’t charged.");
+  await visible(p, "Pool cancelled · You weren’t charged.");
   await visible(p, "View replacement · CR1008");
   await link(p, "Run fulfilment").click();
   await expect(p.locator(".bag")).toHaveCount(1);
@@ -254,7 +247,7 @@ test("off-script cart, cutoff, unavailable item and editable draft", async ({
   await btn(p, "Keep cart").click();
   await link(p, "Resume cart").click();
   await selectTime(p, 15, 18);
-  await visible(p, "₹316 total");
+  await visible(p, "₹308 total");
   await btn(p, "Place order").click();
   await jump(p, "Next Friday");
   await link(p, "My Orders").first().click();
@@ -265,15 +258,16 @@ test("off-script cart, cutoff, unavailable item and editable draft", async ({
   await expect(btn(p, "Confirm replacement")).toBeDisabled();
   await btn(p, "Remove one Garlic Bread").click();
   await p.reload();
-  await visible(p, "Confirm replacement · ₹221");
+  await visible(p, "Confirm replacement · ₹219");
   await link(p, "Order CR1004").click();
   await link(p, "Switch to guaranteed").click();
   await jump(p, "Guaranteed cutoff");
   await visible(p, "Guaranteed booking closed.");
-  await link(p, "Try guaranteed on 15 Jan · 8:00 pm").click();
+  await expect(btn(p, "Confirm replacement")).toBeDisabled();
+  await link(p, "Try pooled on 15 Jan · 8:00 pm").click();
   await selectTime(p, 22, 18);
   await btn(p, "Confirm replacement").click();
-  await visible(p, "Guaranteed for Friday at 6:00 pm");
+  await visible(p, "Waiting for slot confirmation");
   await layout(p, "late");
 });
 test("pooled booking closes under an open checkout, guarantee stays available", async ({
@@ -341,13 +335,13 @@ test("keyboard navigation, accepting cart switch, reset and final Friday closure
   await expect(p.locator("main")).not.toContainText("Veg Biryani");
   await p.getByRole("radio", { name: /Pooled delivery/ }).focus();
   await p.keyboard.press("ArrowRight");
-  await expect(btn(p, "Place order · ₹352")).toBeVisible();
+  await expect(btn(p, "Place order · ₹399")).toBeVisible();
   await p.keyboard.press("ArrowLeft");
   await selectTime(p, 22, 22);
-  await btn(p, "Place order · ₹210").click();
+  await btn(p, "Place order · ₹209").click();
   await jump(p, "Pickup time");
-  await visible(p, "Slot cancelled · You weren’t charged.");
-  await visible(p, "No eligible pickup remaining.");
+  await visible(p, "Pool cancelled · You weren’t charged.");
+  await visible(p, "No later pooled pickup available.");
   await link(p, "Campus Runs").first().click();
   await visible(p, "All demo bookings have closed");
   await reset(p);
@@ -532,7 +526,7 @@ test("production build co-loads an eligible guarantee exactly once", async ({
     await visible(p, "3 students joined");
     await btn(p, "Student B · CR1005").click();
     await visible(p, "Guaranteed for Friday at 6:00 pm");
-    await visible(p, "₹152");
+    await visible(p, "₹200");
     expect(run.remaining(run.slot("2027-01-08-18"))).toBe(0);
   });
 });
@@ -544,7 +538,7 @@ test("production build handles ineligibility, a changed quote, and a lost respon
     await visible(p, "Restaurant unavailable for guaranteed delivery.");
     await link(p, "Try guaranteed on 15 Jan · 8:00 pm").click();
     await selectTime(p, 22, 18);
-    await visible(p, "Place order · ₹352");
+    await visible(p, "Place order · ₹399");
     // Simulate a price change between the final quote and server validation.
     await p.route(
       "**/api/orders?*",
@@ -556,7 +550,7 @@ test("production build handles ineligibility, a changed quote, and a lost respon
     );
     await btn(p, "Place order").click();
     await visible(p, "Quote changed.");
-    await visible(p, "Place order · ₹362");
+    await visible(p, "Place order · ₹409");
     expect(run.state("A").orders).toHaveLength(0);
     await btn(p, "Dismiss").click();
     await p.route(
@@ -573,7 +567,7 @@ test("production build handles ineligibility, a changed quote, and a lost respon
     expect(run.state("A").orders).toHaveLength(1);
     await link(p, "My Orders").first().click();
     await expect(p.locator("main a.panel")).toHaveCount(1);
-    await visible(p, "₹362 total");
+    await visible(p, "₹409 total");
   });
 });
 test("open A receipt updates across tabs as B confirms the pool and advances time", async ({
@@ -685,7 +679,7 @@ test("current IST selects overnight pickup and rolls across midnight in an open 
       ).toContainText("Today, 1 Jan");
       await btn(p, "Demo controls").click();
       await btn(p, "Start Friday walkthrough").click();
-      await visible(p, "Fri, 1 Jan · 3:30 pm IST");
+      await visible(p, "Fri, 25 Dec · 3:30 pm IST");
       await reset(p);
       await visible(p, "Fri, 1 Jan · 12:00 am IST");
       await btn(p, "Add Margherita").click();
@@ -696,4 +690,176 @@ test("current IST selects overnight pickup and rolls across midnight in an open 
       ).toBeChecked();
     },
   );
+});
+
+for (const recovery of ["guaranteed", "pooled"]) {
+  test(
+    "competition walkthrough with " + recovery + " recovery",
+    async ({ page: p }) => {
+      const data = readOffline("offline");
+      const app = api(data, undefined, "offline/menu-images");
+      const mobile = recovery === "guaranteed";
+      await p.setViewportSize(
+        mobile ? { width: 375, height: 812 } : { width: 1440, height: 1000 },
+      );
+      await p.emulateMedia({ reducedMotion: "reduce" });
+      await p.route("**/*", (route) =>
+        new URL(route.request().url()).hostname === "127.0.0.1"
+          ? route.continue()
+          : route.abort(),
+      );
+      await serveLocal(p, app, async () => {
+        const shot = async (name: string) => {
+          await p.evaluate(() => document.fonts.ready);
+          expect(
+            await p.evaluate(
+              () => document.documentElement.scrollWidth <= innerWidth,
+            ),
+          ).toBe(true);
+          if (mobile) return;
+          if (name.includes("trip") || name.includes("survives"))
+            await p.setViewportSize({ width: 1440, height: 1150 });
+          else await p.setViewportSize({ width: 1440, height: 1000 });
+          await p.mouse.move(1, 1);
+          await p.evaluate(() => window.scrollTo(0, 0));
+          await p.screenshot({
+            path: "test-results/competition/" + name + ".png",
+            animations: "disabled",
+          });
+        };
+        const cart = async (dish: string) => {
+          await p
+            .getByRole("button", { name: "Add " + dish, exact: true })
+            .click();
+          await link(p, "Checkout").click();
+          await expect(p.locator(".slots [aria-pressed=true]")).toContainText(
+            "6:00 pm",
+          );
+        };
+        const pizza = "Cheese & Herb Pizza";
+        await btn(p, "Demo controls").click();
+        await btn(p, "Start Friday walkthrough").click();
+        await visible(p, "Fri, 25 Dec · 3:30 pm IST");
+        await cart(pizza);
+        await visible(p, "Friday, 25 Dec 2026");
+        await visible(p, "₹1,731 / ₹2,000");
+        await visible(p, "₹269 more to confirm · 30 minutes remaining");
+        await visible(p, "High likelihood of confirmation");
+        await visible(p, "₹289 total");
+        await shot("01-checkout");
+        await p.locator(".confidence summary").click();
+        await expect(p.getByRole("tooltip")).toBeVisible();
+        await shot("02-pool-confidence");
+        await p.locator(".confidence summary").click();
+        await btn(p, "Demo controls").click();
+        await p.getByLabel("Simulated history").selectOption("launch");
+        await expect(p.locator(".confidence")).toHaveCount(0);
+        await p.getByLabel("Simulated history").selectOption("typical");
+        await expect(p.locator(".confidence")).toContainText(
+          "Medium likelihood",
+        );
+        await p.keyboard.press("Escape");
+        await btn(p, "Place order · ₹109").click();
+        await visible(p, "₹1,820 / ₹2,000");
+        await visible(p, "Amount charged · ₹0");
+        await switchUser(p, "B");
+        await cart("Veg Biryani");
+        await btn(p, "Place order · ₹200").click();
+        await visible(p, "₹2,000 / ₹2,000");
+        await visible(p, "Amount charged · ₹200");
+        await shot("03-confirmed");
+        await link(p, "Run fulfilment").click();
+        await btn(p, "Pooled cutoff").click();
+        await visible(p, "Assigned");
+        await visible(p, "+₹280");
+        await expect(p.locator(".bag")).toHaveCount(4);
+        await shot("04-shared-trip");
+        await btn(p, "Pickup time").click();
+        await btn(p, "Student A · CR1004").click();
+        await visible(p, "Amount charged · ₹109");
+        await jump(p, "Next Friday");
+        await cart(pizza);
+        await visible(p, "Friday, 1 Jan 2027");
+        await visible(p, "Low likelihood of confirmation");
+        await btn(p, "Place order · ₹109").click();
+        await visible(p, "₹1,100 / ₹2,000");
+        await switchUser(p, "B");
+        await cart("Deluxe Thali");
+        await p.getByRole("radio", { name: /Guaranteed delivery/ }).check();
+        await btn(p, "Place order · ₹380").click();
+        await visible(p, "Amount charged · ₹380");
+        await visible(p, "₹1,100 / ₹2,000");
+        await link(p, "Run fulfilment").click();
+        await btn(p, "Pooled cutoff").click();
+        await visible(p, "Pool cancelled");
+        await expect(p.locator(".bag")).toHaveText("CR1007 · Guaranteed");
+        await visible(p, "+₹36");
+        await shot("05-guarantee-survives");
+        await btn(p, "Student A · CR1006").click();
+        await visible(p, "30 minutes remaining · Closes at 4:30 pm");
+        await visible(p, "Amount charged · ₹0");
+        await shot("06-cancellation");
+        await link(p, "Switch to guaranteed").click();
+        await visible(p, "Confirm replacement · ₹289");
+        await shot("07-switch-to-guaranteed");
+        await jump(p, "Recovery midpoint");
+        await visible(p, "15 minutes remaining");
+        if (mobile) {
+          await btn(p, "Confirm replacement · ₹289").click();
+          await visible(p, "Amount charged · ₹289");
+          await visible(p, "Replaces CR1006");
+          await link(p, "Run fulfilment").click();
+          await visible(p, "Guaranteed trip · 2 bags");
+          await visible(p, "1 trip to campus");
+        } else {
+          await jump(p, "Guaranteed cutoff");
+          await expect(btn(p, "Confirm replacement")).toBeDisabled();
+          await link(p, "Order CR1006").click();
+          await expect(btn(p, "Switch to guaranteed")).toBeDisabled();
+          await link(p, "Choose another pooled").click();
+          await selectTime(p, 8, 18);
+          await visible(p, "₹99 each");
+          await visible(p, "Confirm replacement · ₹119");
+          await shot("08-later-pool");
+          await btn(p, "Confirm replacement").click();
+          await visible(p, "Order CR1008");
+          await visible(p, "Replaces CR1006");
+          await visible(p, "₹99 / ₹2,000");
+          await link(p, "View original").click();
+          await visible(p, "View replacement · CR1008");
+          await visible(p, "Amount charged · ₹0");
+        }
+      });
+    },
+  );
+}
+
+test("custom run recalculates route fees, threshold and illustrative trip costs", async ({
+  page: p,
+}) => {
+  await p.goto("/");
+  await btn(p, "Demo controls").click();
+  await p
+    .getByRole("dialog")
+    .getByRole("link", { name: "Run fulfilment" })
+    .click();
+  await p.getByText("Custom run · Adjust assumptions").click();
+  await p.getByLabel("One-way distance").fill("30");
+  await p.getByLabel("Bags per rider").fill("2");
+  await p.getByLabel("Food contribution (%)").fill("25");
+  await p.getByLabel("Round trip (₹)").fill("220");
+  await p.getByLabel("Exceptions per slot").fill("10");
+  await btn(p, "Reset and start custom run").click();
+  await visible(p, "Friday, 25 Dec 2026");
+  await visible(p, "/ ₹2,500");
+  await visible(p, "Up to 2 bags per rider");
+  await visible(p, "Net food contribution (25%)");
+  await visible(p, "0 × ₹220");
+  await visible(p, "−₹10");
+  await link(p, "View restaurants").click();
+  await btn(p, "Add Margherita").click();
+  await link(p, "Checkout").click();
+  await visible(p, "₹25 delivery fee");
+  await visible(p, "₹250 delivery fee");
+  await expect(p.locator(".economics")).toHaveCount(0);
 });

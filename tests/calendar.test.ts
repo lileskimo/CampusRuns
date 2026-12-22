@@ -121,13 +121,13 @@ it("refreshes the clock across minutes, pauses for walkthroughs and resets to li
     .send({ generation, walkthrough: true })
     .expect(200);
   expect(rehearsal.walkthrough).toEqual({
-    first: "2027-01-01-18",
-    second: "2027-01-08-18",
-    replacement: "2027-01-15-18",
+    first: "2026-12-25-18",
+    second: "2027-01-01-18",
+    replacement: "2027-01-08-18",
   });
   expect(rehearsal.simulated).toBe(true);
   set("2027-01-07T11:30:00+05:30");
-  expect((await state()).now).toBe("2027-01-01T10:00:00.000Z");
+  expect((await state()).now).toBe("2026-12-25T10:00:00.000Z");
   const { body: fresh } = await client
     .post("/api/reset?student=B")
     .send({ generation: rehearsal.generation })

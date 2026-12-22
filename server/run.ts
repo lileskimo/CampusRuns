@@ -1,3 +1,11 @@
+import {
+  compatible,
+  defaults,
+  economics,
+  planTrips,
+  pricing,
+} from "./operations";
+import { confidence, profiles } from "./confidence";
 import { randomUUID } from "node:crypto";
 import type {
   Catalogue,
@@ -7,7 +15,8 @@ import type {
   Order,
   Slot,
   State,
-  Trip,
+  Summary,
+  Scenario,
   Quote,
   Draft,
 } from "../shared/types";
@@ -26,28 +35,14 @@ const at = (date: string, hour: string) =>
 const point = "Hostel-area pickup · proposed, subject to institute approval.";
 const before = (iso: string, minutes: number) =>
   new Date(Date.parse(iso) - 60000 * minutes).toISOString();
-// Interpolate once per order, keeping the amounts in paise until the
-// final half-up rounding to whole rupees.
-function deliveryFee(
-  subtotal: number,
-  rule: Slot["deliveryPricing"],
-  mode: Mode,
-) {
-  const { basePaise, capPaise } = rule[mode];
-  if (subtotal <= rule.baseThroughPaise) return basePaise;
-  if (subtotal >= rule.capAtPaise) return capPaise;
-  const span = rule.capAtPaise - rule.baseThroughPaise;
-  const extra = subtotal - rule.baseThroughPaise;
-  const numerator = basePaise * span + (capPaise - basePaise) * extra;
-  return Math.round(numerator / (span * 100)) * 100;
-}
-
 function schedule(
   ids: string[],
   today: string,
-  pooledLead = 120,
-  guaranteedLead = 90,
+  config: typeof defaults,
 ): Slot[] {
+  const deliveryPricing = pricing(config.distanceKm);
+  const pooledLead = 120,
+    guaranteedLead = 90;
   // The overnight leg continues from 22:00 to 02:00, 06:00 and 10:00 IST.
   const hours = [2, 6, 10, 12, 14, 16, 18, 20, 22];
   return Array.from({ length: 15 }, (_, index) =>
@@ -57,24 +52,33 @@ function schedule(
       const pickupAt = at(day, String(hour).padStart(2, "0") + ":00");
       return {
         id: day + "-" + hour,
-        campusName: "IIT Jodhpur",
+        campusName: config.campusName,
+        cluster: config.cluster,
         pickupPoint: point,
         pickupAt,
         startAt: before(pickupAt, pooledLead + 30),
         pooledCutoffAt: before(pickupAt, pooledLead),
-        pooledMinimumPaise: 200_000,
+        pooledMinimumPaise: deliveryPricing.threshold,
         pooledStatus: "Pooling",
-        deliveryPricing: {
-          baseThroughPaise: 10_000,
-          capAtPaise: 200_000,
-          pooled: { basePaise: 1_500, capPaise: 15_000 },
-          guaranteed: { basePaise: 15_000, capPaise: 20_000 },
-        },
+        deliveryPricing: { ...deliveryPricing },
+        scenario: "launch",
+        exceptionPaise: config.exceptionPaise,
+        kitchens: Object.fromEntries(
+          ids.map((id, index) => [
+            id,
+            {
+              corridor: config.cluster,
+              positionKm: index * 0.3,
+              prepMinutes: 20,
+              qualityMinutes: 75,
+            },
+          ]),
+        ),
         restaurantIds: [...ids],
         guaranteedCutoffAt: before(pickupAt, guaranteedLead),
         guaranteedCapacity: 2,
         guaranteedRestaurantIds: [...ids],
-        carryingCapacity: 5,
+        carryingCapacity: config.bagsPerRider,
       };
     }),
   );
@@ -89,7 +93,7 @@ export class Run {
   orders: Order[] = [];
   private saved = new Map<string, { cart: Cart; version: number }>();
   private requests = new Map<string, { signature: string; order: Order }>();
-  private manifests = new Map<string, string[]>();
+  readonly config: typeof defaults;
   overrides = new Map<
     string,
     Partial<Pick<Item, "pricePaise" | "available">>
@@ -98,30 +102,35 @@ export class Run {
     public data: Catalogue = fixtures,
     private clock: () => number = Date.now,
     fridayWalkthrough = false,
+    config: Partial<typeof defaults> = {},
   ) {
+    this.config = { ...defaults, ...config };
     this.now = new Date(clock()).toISOString();
     let today = campusDate(this.now);
     const weekday = new Date(today).getUTCDay();
-    // Strictly following Friday. Friday's own rehearsal can start today
-    // only if 3:30 pm IST hasn't passed yet.
     const nextFriday = plusDays(today, (5 - weekday + 7) % 7 || 7);
     if (fridayWalkthrough) {
-      if (weekday !== 5 || this.now > at(today, "15:30")) today = nextFriday;
+      today = "2026-12-25";
       this.now = at(today, "15:30");
       this.simulated = true;
     }
     this.slots = schedule(
       data.restaurants.map((r) => r.id),
       today,
+      this.config,
     );
     for (const slot of this.slots) {
       if (slot.pooledCutoffAt <= this.now) this.freeze(slot);
     }
     const first = this.slots.find((slot) => slot.pooledCutoffAt > this.now)!;
-    first.guaranteedCapacity = 1;
+    if (!fridayWalkthrough) first.guaranteedCapacity = 1;
     const secondDay = fridayWalkthrough ? plusDays(today, 7) : nextFriday;
     const second = this.slot(secondDay + "-18");
     const replacement = this.slot(plusDays(secondDay, 7) + "-18");
+    if (fridayWalkthrough) {
+      first.scenario = "busy";
+      second.scenario = "quiet";
+    }
     this.walkthrough = {
       first: first.id,
       second: second.id,
@@ -150,8 +159,16 @@ export class Run {
         items: baskets[i % 2],
         slotId: slot.id,
       });
-      this.add(student, q, "pooled", student);
+      if (!q.pooled.reason) this.add(student, q, "pooled", student);
     }
+  }
+  setScenario(slotId: string, scenario: Scenario) {
+    check(
+      typeof scenario === "string" && Object.hasOwn(profiles, scenario),
+      "Unknown scenario.",
+    );
+    this.slot(slotId).scenario = scenario;
+    this.revision++;
   }
   student(id: unknown): string {
     check(
@@ -197,6 +214,8 @@ export class Run {
     )
       return "You already have an order for this pickup.";
     if (!s.restaurantIds.includes(r)) return "Restaurant unavailable.";
+    if (!compatible(s, [r], m === "pooled" ? 120 : 90))
+      return "No suitable rider or kitchen window.";
     if (m === "pooled")
       return this.now >= s.pooledCutoffAt ? "Pooled booking closed." : "";
     if (this.now >= s.guaranteedCutoffAt) return "Guaranteed booking closed.";
@@ -254,7 +273,11 @@ export class Run {
   }
   private lines(cart: Cart, s?: Slot) {
     const { restaurantId, items: lines } = cart;
-    const menu = s ? this.menu(s) : this.data.items;
+    // Keep missing restaurants reviewable in older drafts. The booking
+    // check rejects them without breaking quotes for other pickups.
+    const menu = s?.restaurantIds.includes(restaurantId)
+      ? this.menu(s)
+      : this.data.items;
     check(
       menu.some((i) => i.restaurantId === restaurantId),
       "Unknown restaurant.",
@@ -293,11 +316,22 @@ export class Run {
           ? "Remove or replace unavailable items."
           : "";
     }
+    const original =
+      draft === "cart" ? undefined : this.orders.find((o) => o.id === draft);
     const option = (mode: Mode) => {
-      const fee = items.length
-        ? deliveryFee(subtotal, s.deliveryPricing, mode)
-        : 0;
-      const reason = this.reason(student, s, restaurantId, mode) || itemIssue();
+      const fee = items.length ? s.deliveryPricing[mode] : 0;
+      const recoveryIssue =
+        original && mode === "guaranteed" && s.id !== original.slotId
+          ? "Switch to guaranteed only for the original pickup."
+          : original &&
+              mode === "pooled" &&
+              s.pickupAt <= this.slot(original.slotId).pickupAt
+            ? "Choose a later pooled pickup."
+            : "";
+      const reason =
+        recoveryIssue ||
+        this.reason(student, s, restaurantId, mode) ||
+        itemIssue();
       const quoteId = JSON.stringify([
         this.generation,
         student,
@@ -305,6 +339,8 @@ export class Run {
         s.id,
         restaurantId,
         mode,
+        s.deliveryPricing.distanceKm,
+        s.pooledMinimumPaise,
         fee,
         items.map((x) => [x.id, x.quantity, x.pricePaise]),
       ]);
@@ -423,6 +459,7 @@ export class Run {
       total,
       key,
       createdAt: this.now,
+      chargedPaise: deliveryMode === "guaranteed" ? total : 0,
       status:
         deliveryMode === "guaranteed"
           ? "Confirmed"
@@ -433,7 +470,10 @@ export class Run {
     const pool = this.batch(s, "pooled");
     if (this.poolStats(pool).pooledSubtotalPaise >= s.pooledMinimumPaise) {
       s.pooledStatus = "Confirmed";
-      for (const p of pool) p.status = "Confirmed";
+      for (const p of pool) {
+        p.status = "Confirmed";
+        p.chargedPaise = p.total;
+      }
     }
     return o;
   }
@@ -442,17 +482,7 @@ export class Run {
     if (s.pooledStatus !== "Confirmed") {
       s.pooledStatus = "Cancelled";
       for (const o of pool) o.status = "Cancelled";
-      this.manifests.set(s.id, []);
-      return;
     }
-    const spare = Math.max(0, s.carryingCapacity - pool.length);
-    const extra = this.batch(s, "guaranteed")
-      .filter((o) => pool.some((p) => p.restaurantId === o.restaurantId))
-      .slice(0, spare);
-    this.manifests.set(
-      s.id,
-      [...pool, ...extra].map((o) => o.id),
-    );
   }
   advance(target: string) {
     check(
@@ -460,6 +490,7 @@ export class Run {
         [
           s.startAt,
           s.pooledCutoffAt,
+          before(s.guaranteedCutoffAt, 15),
           s.guaranteedCutoffAt,
           s.pickupAt,
         ].includes(target),
@@ -484,7 +515,7 @@ export class Run {
     const today = campusDate(target);
     if (today === previousDay) return;
 
-    // Roll forward without replacing manifests, carts, or receipt slots.
+    // Roll forward without replacing bookings, carts, or receipt slots.
     const existing = new Map(this.slots.map((s) => [s.id, s]));
     const keep = new Set([
       ...this.orders.map((o) => o.slotId),
@@ -497,6 +528,7 @@ export class Run {
     const upcoming = schedule(
       this.data.restaurants.map((r) => r.id),
       today,
+      this.config,
     ).map((slot) => {
       const prior = existing.get(slot.id);
       if (prior) return prior;
@@ -519,40 +551,11 @@ export class Run {
     this.revision++;
   }
   trips(s: Slot) {
-    const orders = this.batch(s);
-    const pooled =
-      this.manifests.get(s.id) ??
-      this.batch(s, "pooled")
-        .filter((o) => o.status === "Confirmed")
-        .map((o) => o.id);
-    const trip = (type: Trip["type"], orderIds: string[]): Trip => ({
-      id: type === "Pooled" ? "P-" + s.id : "G-" + orderIds[0],
-      type,
-      slotId: s.id,
-      orderIds,
-      stops: s.restaurantIds
-        .map((restaurantId) => ({
-          restaurantId,
-          orderIds: orders
-            .filter(
-              (o) => o.restaurantId === restaurantId && orderIds.includes(o.id),
-            )
-            .map((o) => o.id),
-        }))
-        .filter((stop) => stop.orderIds.length),
-      handoff: s.pickupPoint,
-      status: this.now >= s.pickupAt ? "Ready for pickup" : "Planned",
-    });
-    return [
-      ...(pooled.length ? [trip("Pooled", pooled)] : []),
-      ...this.batch(s, "guaranteed")
-        .filter((o) => !pooled.includes(o.id))
-        .map((o) => trip("Dedicated", [o.id])),
-    ];
+    return planTrips(s, this.batch(s), this.now);
   }
-  summary(student: string, s: Slot) {
+  summary(student: string, s: Slot): Summary {
     const booking = Object.fromEntries(
-      s.restaurantIds.map((r) => [
+      this.data.restaurants.map(({ id: r }) => [
         r,
         {
           pooled: this.reason(student, s, r, "pooled"),
@@ -560,13 +563,27 @@ export class Run {
         },
       ]),
     );
+    const pool = this.batch(s, "pooled");
+    const stats = this.poolStats(pool);
+    const trips = this.trips(s);
     return {
       ...s,
       booking,
-      ...this.poolStats(this.batch(s, "pooled")),
+      ...stats,
+      confidence: confidence(
+        s,
+        this.now,
+        pool,
+        stats.pooledSubtotalPaise,
+        s.scenario,
+      ),
+      economics: economics(this.batch(s), trips, {
+        ...this.config,
+        exceptionPaise: s.exceptionPaise,
+      }),
       remaining: this.remaining(s),
       menu: this.menu(s),
-      trips: this.trips(s),
+      trips,
       bags: this.batch(s).map(({ id, studentId, status, deliveryMode }) => ({
         id,
         studentId,

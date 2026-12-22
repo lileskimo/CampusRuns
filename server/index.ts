@@ -1,12 +1,23 @@
 import { api } from "./api";
 import { catalogue } from "./catalogue";
+import { existsSync } from "node:fs";
+import { readOffline, serveOffline } from "./hosted";
 import { createServer } from "node:http";
 if (process.argv.includes("--production") || process.env.RENDER === "true") {
-  const { serveOffline } = await import("./hosted");
   serveOffline("offline");
 } else {
-  const data = catalogue(process.env.CATALOGUE ?? "auto");
-  const app = api(data);
+  const mode = process.env.CATALOGUE ?? "auto";
+  const bundled =
+    mode === "offline" ||
+    (mode === "auto" &&
+      !existsSync("catalogue.local.json") &&
+      existsSync("offline/offline.json"));
+  const data = bundled ? readOffline("offline") : catalogue(mode);
+  const app = api(
+    data,
+    undefined,
+    bundled ? "offline/menu-images" : ".catalogue",
+  );
   const server = createServer(app);
   const port = Number(process.env.PORT || 5173);
   const { createServer: createViteServer } = await import("vite");

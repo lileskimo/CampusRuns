@@ -521,7 +521,6 @@ a.panel:hover {
   color: var(--muted);
   font-size: 14px;
 }
-.option .fee-rule,
 .option .fee-saving {
   font-size: 13px;
   margin-top: -5px;
@@ -1621,4 +1620,134 @@ html {
   .quick-dish img, .quick-dish .unpictured {
     width: 56px;
   }
+}
+
+.confidence {
+  margin-top: 12px;
+  background: #fff1d2;
+  color: #895508;
+  font-size: 14px;
+  border-radius: 12px;
+}
+.confidence.High {
+  color: #106348;
+  background: #e2f6ec;
+}
+.confidence.Low {
+  color: #a43127;
+  background: #ffedea;
+}
+.confidence summary {
+  display: flex;
+  align-items: center;
+  padding: 10px 12px;
+  gap: 8px;
+  cursor: pointer;
+}
+.confidence summary::-webkit-details-marker {
+  display: none;
+}
+.confidence summary span {
+  margin-left: auto;
+  font-size: 12px;
+  font-weight: 600;
+}
+.confidence p {
+  padding: 0 12px 12px;
+  font-size: 13px;
+}
+.scenario {
+  font-size: 14px;
+  font-weight: 700;
+  gap: 6px;
+}
+.scenario select {
+  color: #41403e;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 8px;
+  font: inherit;
+  background: #fff;
+  max-width: 100%;
+}
+.payment {
+  text-align: center;
+  font-size: 13px;
+  margin-bottom: 6px;
+}
+.distance {
+  margin-top: -8px;
+}
+.deadline, .choice .deadline {
+  font-weight: 700;
+  color: var(--rust);
+}
+.cancellation {
+  margin-bottom: 16px;
+}
+.presenter .economics {
+  font-size: 14px;
+  gap: 8px;
+}
+@media (min-width: 881px) {
+  .option {
+    gap: 9px;
+    padding: 15px 18px;
+  }
+  .columns:has(.option) > .stack:last-child {
+    gap: 14px;
+  }
+  .columns .dock {
+    padding-top: 0;
+  }
+}
+.checkout .dock {
+  position: static;
+}
+.receipt .pad, .receipt .pad .stack {
+  gap: 14px;
+}
+@media (min-width: 881px) {
+  .receipt .recovery {
+    grid-column: 1 / -1;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    column-gap: 26px;
+  }
+  .recovery h3, .recovery > small:last-child {
+    grid-column: 1 / -1;
+  }
+  .receipt {
+    row-gap: 16px;
+  }
+  .checkout {
+    gap: 14px;
+  }
+  main:has(.checkout, .receipt) {
+    padding-top: 16px;
+  }
+  .checkout .progressline {
+    margin-top: 12px;
+  }
+}
+@media (max-width: 880px) {
+  .receipt .recovery {
+    grid-row: 2;
+  }
+}
+.assumptions summary {
+  cursor: pointer;
+  font-weight: 700;
+}
+.assumptions form {
+  margin-top: 14px;
+  font-size: 14px;
+}
+.assumptions input {
+  font: inherit;
+  color: inherit;
+  padding: 7px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  width: 95px;
 }

@@ -11,7 +11,7 @@ import {
   time,
   money,
   motion,
-  deliveryPriceLabel,
+  remainingTime,
 } from "./bits";
 import { PickupPicker } from "./pickups";
 export type Edit = (item: Item, amount: number) => void;
@@ -98,7 +98,9 @@ export function Bill({
             <b>{money(order.fee)}</b>
           </div>
           <div className="between ruled">
-            <h3>Order total</h3>
+            <h3>
+              {order.status === "Cancelled" ? "Original quote" : "Order total"}
+            </h3>
             <h3>{money(order.total)}</h3>
           </div>
         </>
@@ -202,9 +204,12 @@ export function Checkout({
   const restaurant = state.restaurants.find((r) => r.id === cart.restaurantId)!;
   const q = quotes.find((x) => x.slotId === s.id)!;
   const option = q[mode];
+  const sameSlot = original?.slotId === s.id;
   const menu = "menu/" + s.id + "/" + restaurant.id + "/" + draft + "/" + mode;
   function pick(t: Summary) {
     const quote = quotes.find((x) => x.slotId === t.id)!;
+    if (original)
+      return choose(t.id === original.slotId ? "guaranteed" : "pooled", t);
     const other = mode === "pooled" ? "guaranteed" : "pooled";
     choose(quote[mode].reason && !quote[other].reason ? other : mode, t);
   }
@@ -216,7 +221,7 @@ export function Checkout({
     ),
   );
   return (
-    <div className="stack" ref={ref}>
+    <div className="stack checkout" ref={ref}>
       {original ? (
         <Back to={"receipt/" + draft} label={"Order " + draft} />
       ) : (
@@ -226,9 +231,19 @@ export function Checkout({
       {original && (
         <div className="note">
           Replacing {original.id} · Original order cancelled at no charge.{" "}
-          {changed
-            ? "Prices changed for this pickup. Review the new quote below."
-            : ""}
+          {changed && "Item prices changed. "}
+          {original.total !== option.total && (
+            <b>
+              Original quote {money(original.total)} · New total{" "}
+              {money(option.total)}
+            </b>
+          )}
+          {sameSlot && !option.reason && (
+            <div className="deadline">
+              Same pickup · {remainingTime(state.now, s.guaranteedCutoffAt)} ·
+              Closes at {time(s.guaranteedCutoffAt)}
+            </div>
+          )}
         </div>
       )}
       <div className="columns">
@@ -246,6 +261,10 @@ export function Checkout({
               </small>
             )}
             <Bill order={q} edit={edit} original={original} />
+            <small className="distance">
+              {s.cluster} → {s.campusName} · {s.deliveryPricing.distanceKm} km ·
+              No order minimum
+            </small>
             {q.items.length === 0 && (
               <a className="btn outline" href={"#" + menu}>
                 Add items
@@ -256,17 +275,31 @@ export function Checkout({
             state={state}
             s={s}
             draft={state.drafts[draft]}
+            original={original}
             mode={mode}
             onPick={pick}
           />
         </section>
         <section className="stack">
-          <Progress key={s.id} s={s} checkout />
+          <Progress key={s.id} s={s} now={state.now} checkout />
           <fieldset aria-label="Delivery options" className="stack small">
             {(["pooled", "guaranteed"] as const).map((m) => {
               const pooled = m === "pooled",
                 opt = q[m],
                 next = nextFor(m);
+              if (original && !sameSlot && !pooled) return null;
+              if (original && sameSlot && pooled)
+                return next ? (
+                  <a
+                    key={m}
+                    className="link"
+                    href={"#checkout/" + next.slotId + "/" + draft + "/pooled"}
+                  >
+                    Try pooled on{" "}
+                    {stamp(state.slots.find((x) => x.id === next.slotId)!)} ·{" "}
+                    {money(next.pooled.total)}
+                  </a>
+                ) : null;
               return (
                 <div key={m} className="stack small">
                   <label
@@ -291,15 +324,10 @@ export function Checkout({
                     <p>
                       {pooled
                         ? poolExplanation(s, q)
-                        : "Once confirmed, your " +
-                          time(s.pickupAt) +
-                          " pickup is secured even if the pool falls short. Book by " +
+                        : "Pay in full now. Your pickup is secured even if you’re the only order. Book by " +
                           time(s.guaranteedCutoffAt) +
                           "."}
                     </p>
-                    <small className="fee-rule">
-                      {deliveryPriceLabel(s.deliveryPricing, m)}
-                    </small>
                     <div className="between">
                       <span>{money(opt.fee)} delivery fee</span>
                       <b>{money(opt.total)} total</b>
@@ -324,7 +352,7 @@ export function Checkout({
                       {money(next[m].total)} <ArrowRight size={15} />
                     </a>
                   )}
-                  {opt.reason && !next && m === "guaranteed" && (
+                  {!original && opt.reason && !next && m === "guaranteed" && (
                     <small>
                       No later guaranteed pickup available for these items.
                     </small>
@@ -334,6 +362,14 @@ export function Checkout({
             })}
           </fieldset>
           <div className="dock">
+            {!option.reason && (
+              <small className="payment">
+                {mode === "guaranteed" || s.pooledStatus === "Confirmed"
+                  ? "Pay " + money(option.total) + " now"
+                  : "Pay only if the pool confirms"}{" "}
+                · Simulated payment
+              </small>
+            )}
             <button
               className="btn primary wide total"
               disabled={busy || !!option.reason}

@@ -22,6 +22,20 @@ export type Catalogue = { restaurants: Restaurant[]; items: Item[] };
 export type Line = { id: string; quantity: number };
 export type Cart = { restaurantId: string; items: Line[]; slotId: string };
 export type Mode = "pooled" | "guaranteed";
+export type Scenario = "launch" | "busy" | "typical" | "quiet";
+export type Kitchen = {
+  corridor: string;
+  positionKm: number;
+  prepMinutes: number;
+  qualityMinutes: number;
+};
+export type Assumptions = {
+  distanceKm: number;
+  bagsPerRider: number;
+  foodRate: number;
+  payoutPaise: number;
+  exceptionPaise: number;
+};
 export type Slot = {
   id: string;
   campusName: string;
@@ -30,12 +44,14 @@ export type Slot = {
   startAt: string;
   pooledCutoffAt: string;
   pooledMinimumPaise: number;
-  deliveryPricing: {
-    baseThroughPaise: number;
-    capAtPaise: number;
-    pooled: { basePaise: number; capPaise: number };
-    guaranteed: { basePaise: number; capPaise: number };
+  cluster: string;
+  deliveryPricing: Record<Mode, number> & {
+    distanceKm: number;
+    threshold: number;
   };
+  kitchens: Record<string, Kitchen>;
+  exceptionPaise: number;
+  scenario: Scenario;
   pooledStatus: "Pooling" | "Confirmed" | "Cancelled" | "Ready for pickup";
   restaurantIds: string[];
   guaranteedCutoffAt: string;
@@ -54,6 +70,7 @@ export type Order = Priced & {
   createdAt: string;
   fee: number;
   total: number;
+  chargedPaise: number;
   status:
     | "Waiting for slot confirmation"
     | "Confirmed"
@@ -76,13 +93,24 @@ export type Quote = Priced & {
 export type Trip = {
   id: string;
   slotId: string;
-  type: "Pooled" | "Dedicated";
+  type: "Pooled" | "Dedicated" | "Mixed" | "Guaranteed";
   orderIds: string[];
   stops: { restaurantId: string; orderIds: string[] }[];
   handoff: string;
-  status: "Planned" | "Ready for pickup";
+  status: "Planned" | "Assigned" | "Ready for pickup";
 };
 export type Summary = Slot & {
+  confidence: "High" | "Medium" | "Low" | null;
+  economics: Pick<
+    Assumptions,
+    "foodRate" | "payoutPaise" | "exceptionPaise"
+  > & {
+    food: number;
+    fees: number;
+    netFood: number;
+    payouts: number;
+    contribution: number;
+  };
   pooledSubtotalPaise: number;
   studentCount: number;
   remaining: number;

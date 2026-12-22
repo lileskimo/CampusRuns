@@ -1,6 +1,6 @@
 import { campusDate } from "../shared/calendar";
 import { CalendarDays, Clock3, ChevronDown } from "lucide-react";
-import type { Summary, State, Mode, Draft } from "../shared/types";
+import type { Summary, State, Mode, Draft, Order } from "../shared/types";
 import { day, date, time, weekday, Pickup, money } from "./bits";
 
 export function PickupPicker({
@@ -8,12 +8,14 @@ export function PickupPicker({
   s,
   onPick,
   draft,
+  original,
   mode,
 }: {
   state: State;
   s: Summary;
   onPick: (slot: Summary) => void;
   draft?: Draft;
+  original?: Order;
   mode?: Mode;
 }) {
   const { slots, now } = state;
@@ -27,8 +29,16 @@ export function PickupPicker({
     days.get(key)!.push(slot);
   }
   const times = days.get(selectedDay)!;
-  const eligible = (x: Summary) =>
-    !draft || Object.values(x.booking[draft.cart.restaurantId]).includes("");
+  const eligible = (x: Summary) => {
+    if (!draft) return true;
+    const booking = x.booking[draft.cart.restaurantId];
+    if (original)
+      return x.id === original.slotId
+        ? !booking.guaranteed
+        : x.pickupAt > slots.find((t) => t.id === original.slotId)!.pickupAt &&
+            !booking.pooled;
+    return Object.values(booking).includes("");
+  };
   const selectDay = (key: string) => {
     const options = days.get(key)!.filter(eligible);
     const sameTime = options.find((t) => time(t.pickupAt) === time(s.pickupAt));
@@ -106,7 +116,7 @@ export function PickupPicker({
                   ? "Edit items"
                   : booking.pooled
                     ? "Guaranteed"
-                    : booking.guaranteed
+                    : booking.guaranteed || original
                       ? "Pooled only"
                       : x.pooledStatus === "Confirmed"
                         ? "Confirmed"

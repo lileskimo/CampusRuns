@@ -1,3 +1,4 @@
+import { Economics, ScenarioPicker, CustomDemo } from "./operations";
 import { useState, useEffect, useRef } from "react";
 import { createRoot } from "react-dom/client";
 import {
@@ -41,6 +42,7 @@ import {
   day,
   money,
   deliveryPriceLabel,
+  remainingTime,
   status,
   modeLabel,
 } from "./bits";
@@ -338,6 +340,18 @@ function App() {
       <div className="row wrap jumps">
         {[
           [focus.pooledCutoffAt, "Pooled cutoff"],
+          ...(focus.pooledStatus === "Cancelled" &&
+          now >= focus.pooledCutoffAt &&
+          now < focus.guaranteedCutoffAt
+            ? [
+                [
+                  new Date(
+                    Date.parse(focus.guaranteedCutoffAt) - 15 * 60000,
+                  ).toISOString(),
+                  "Recovery midpoint",
+                ],
+              ]
+            : []),
           [focus.guaranteedCutoffAt, "Guaranteed cutoff"],
           [focus.pickupAt, "Pickup time"],
           ...(tomorrow && tomorrow !== next
@@ -383,6 +397,17 @@ function App() {
       Reset demo
     </button>
   );
+  function historyPicker(t: Summary) {
+    return (
+      <ScenarioPicker
+        s={t}
+        busy={busy}
+        change={(scenario) =>
+          void mutate("confidence", { slotId: t.id, scenario })
+        }
+      />
+    );
+  }
   function cartLink() {
     const { cart } = drafts.cart;
     if (!cart.items.length) return null;
@@ -425,7 +450,13 @@ function App() {
             How it works
           </button>
         </div>
-        <p>Choose food, then schedule pickup at IIT Jodhpur.</p>
+        <p>
+          {current.cluster} → {current.campusName} ·{" "}
+          {current.deliveryPricing.distanceKm} km ·{" "}
+          {money(current.deliveryPricing.pooled)} pooled or{" "}
+          {money(current.deliveryPricing.guaranteed)} guaranteed · No order
+          minimum
+        </p>
         {closed && (
           <div className="panel pad between wrap">
             <b>All demo bookings have closed</b>
@@ -595,6 +626,12 @@ function App() {
         <h1>{r.name}</h1>
         <div className="muted">
           {r.neighbourhood}, Jodhpur · {r.source}
+          <small>
+            {s.deliveryPricing.distanceKm} km ·{" "}
+            {money(s.deliveryPricing.pooled)} pooled or{" "}
+            {money(s.deliveryPricing.guaranteed)} guaranteed · One restaurant
+            per cart
+          </small>
         </div>
         {!browsing && <SlotHead s={s} />}
         {!browsing && booked && (
@@ -718,7 +755,11 @@ function App() {
                 <span>
                   {modeLabel(o.deliveryMode)} · {money(o.fee)} fee
                 </span>
-                <b>{money(o.total)} total</b>
+                <b>
+                  {o.status === "Cancelled"
+                    ? "₹0 charged"
+                    : money(o.total) + " total"}
+                </b>
               </div>
             </a>
           );
@@ -734,50 +775,74 @@ function App() {
           View replacement · {o.replacedBy}
         </a>
       );
-    const draft = drafts[o.id];
+    const { quotes } = drafts[o.id];
+    const t = slot(o.slotId)!;
+    const same = quotes.find((q) => q.slotId === t.id)!.guaranteed;
+    const next =
+      quotes.find((q) => !q.pooled.reason) ??
+      quotes.find(
+        (q) =>
+          slot(q.slotId)!.pickupAt > t.pickupAt &&
+          !slot(q.slotId)!.booking[o.restaurantId].pooled,
+      );
     return (
-      <section className="stack small">
+      <section className="stack small recovery">
         <h3>Recover this order</h3>
-        {(["pooled", "guaranteed"] as const).map((m) => {
-          const label =
-            m === "pooled"
-              ? "Choose another pooled slot"
-              : "Switch to guaranteed delivery";
-          const next =
-            draft.quotes.find((q) => !q[m].reason) ??
-            draft.quotes.find(
-              (q) => !slot(q.slotId)!.booking[o.restaurantId][m],
-            );
-          return next ? (
-            <a
-              key={m}
-              className="choice panel between"
-              href={"#checkout/" + next.slotId + "/" + o.id + "/" + m}
-            >
-              <span>
-                <b>{label}</b>
-                <small>
-                  {stamp(slot(next.slotId)!)} · {money(next[m].fee)} fee ·{" "}
-                  {next[m].reason
-                    ? "Edit items"
-                    : money(next[m].total) + " total"}
-                </small>
-              </span>
-              <ChevronRight size={18} />
-            </a>
-          ) : (
-            <div className="note" key={m}>
-              {label} · No eligible pickup remaining.
-            </div>
-          );
-        })}
+        {same.reason ? (
+          <button disabled className="choice panel">
+            Switch to guaranteed delivery
+            <small>
+              {stamp(t)} · {same.reason}
+            </small>
+          </button>
+        ) : (
+          <a
+            className="choice panel between"
+            href={"#checkout/" + t.id + "/" + o.id + "/guaranteed"}
+          >
+            <span>
+              <b>Switch to guaranteed delivery</b>
+              <small>
+                {stamp(t)} · {money(same.fee)} fee · {money(same.total)} total
+              </small>
+              <small className="deadline">
+                {remainingTime(now, t.guaranteedCutoffAt)} · Closes at{" "}
+                {time(t.guaranteedCutoffAt)}
+              </small>
+            </span>
+            <ChevronRight size={18} />
+          </a>
+        )}
+        {next ? (
+          <a
+            className="choice panel between"
+            href={"#checkout/" + next.slotId + "/" + o.id + "/pooled"}
+          >
+            <span>
+              <b>Choose another pooled slot</b>
+              <small>
+                {stamp(slot(next.slotId)!)} · {money(next.pooled.fee)} fee ·{" "}
+                {next.pooled.reason
+                  ? "Edit items"
+                  : money(next.pooled.total) + " total"}
+              </small>
+            </span>
+            <ChevronRight size={18} />
+          </a>
+        ) : (
+          <small>No later pooled pickup available.</small>
+        )}
+        <small>
+          <b>Do nothing</b> · Your order stays cancelled. You pay ₹0.
+        </small>
       </section>
     );
   }
   function detail(o: Order) {
     const t = slot(o.slotId)!;
     const cancelled = o.status === "Cancelled";
-    const previous = prior.current?.id === t.id ? prior.current.amount : undefined;
+    const previous =
+      prior.current?.id === t.id ? prior.current.amount : undefined;
     return (
       <div className="stack">
         <Back to="orders" label="My Orders" />
@@ -785,7 +850,7 @@ function App() {
           <h1>Order {o.id}</h1>
           {runLink(t)}
         </div>
-        <div className="columns">
+        <div className="columns receipt">
           <div className="stack">
             <div className="panel pad stack">
               <h2
@@ -810,29 +875,37 @@ function App() {
                 {status(o, t)}
               </h2>
               <div>
-                <b>{date(t)}</b>
+                <b>
+                  {date(t)} · {time(t.pickupAt)}
+                </b>
                 <Pickup s={t} />
               </div>
-              <Progress key={t.id} s={t} previous={previous} />
+              <Progress
+                key={t.id}
+                now={now}
+                s={t}
+                receipt
+                previous={previous}
+              />
               {cancelled ? (
-                <p>
-                  Your pooled order was cancelled because the pool fell short of{" "}
-                  {money(t.pooledMinimumPaise)} in food orders. Guaranteed
-                  orders for this time still go ahead.
-                </p>
+                <small>
+                  The pool missed its {money(t.pooledMinimumPaise)} food
+                  threshold at {time(t.pooledCutoffAt)}. Guaranteed orders still
+                  go ahead.
+                </small>
               ) : (
                 <small>
                   {o.deliveryMode === "guaranteed"
-                    ? "Your guarantee is independent of pooled demand."
+                    ? "Your guarantee is independent of pooled demand. Sharing a trip never changes your fee."
                     : o.status === "Waiting for slot confirmation"
                       ? "We’ll confirm by " +
                         time(t.pooledCutoffAt) +
                         " or cancel at no charge."
-                      : "Your bag is part of the shared campus trip."}
+                      : "Your pool is confirmed. We assign delivery trips at the pooled cutoff."}
                 </small>
               )}
             </div>
-            {cancelled && recovery(o)}
+
             {o.replacementForOrderId && (
               <a href={"#receipt/" + o.replacementForOrderId} className="link">
                 Replaces {o.replacementForOrderId} · View original
@@ -842,8 +915,15 @@ function App() {
           <section className="panel pad stack">
             <h3>{restaurant(o.restaurantId)?.name}</h3>
             <Bill order={o} />
-            {cancelled && <b>Amount charged · ₹0</b>}
+            <b className={o.chargedPaise ? "good" : ""}>
+              Amount charged · {money(o.chargedPaise)}
+            </b>
+            <small>
+              {t.cluster} → {t.campusName} · {t.deliveryPricing.distanceKm} km ·
+              Simulated payment
+            </small>
           </section>
+          {cancelled && recovery(o)}
         </div>
         <a className="link" href="#home">
           <ArrowLeft size={16} />
@@ -870,7 +950,7 @@ function App() {
               <h3>
                 {date(t)} · {t.campusName}
               </h3>
-              <Progress key={t.id} s={t} />
+              <Progress key={t.id} now={now} s={t} />
               <small>
                 {now >= t.pooledCutoffAt
                   ? "Pool closed"
@@ -881,7 +961,8 @@ function App() {
                   : t.remaining +
                     " guaranteed " +
                     (t.remaining === 1 ? "space" : "spaces") +
-                    " left"}
+                    " left until " +
+                    time(t.guaranteedCutoffAt)}
               </small>
               {demo.map((o) => (
                 <button
@@ -907,6 +988,7 @@ function App() {
                 {clock}
               </div>
               {jumps(t)}
+              {historyPicker(t)}
               <div className="between wrap">
                 {now < t.pooledCutoffAt && t.pooledStatus === "Pooling" && (
                   <button
@@ -944,10 +1026,24 @@ function App() {
             )}
             {now < t.pooledCutoffAt && (
               <small>
-                Assignments freeze at the pooled cutoff. A guaranteed bag can
-                join a confirmed run with a matching stop and space.
+                Trips are provisional until {time(t.pooledCutoffAt)}. Compatible
+                bags can share a rider if the route, kitchen timing, capacity
+                and freshness limits allow. Booked fees stay fixed.
               </small>
             )}
+            <Economics s={t} />
+            <CustomDemo
+              key={state.generation + t.id}
+              s={t}
+              busy={busy}
+              start={(assumptions) =>
+                void mutate(
+                  "reset",
+                  { walkthrough: true, assumptions },
+                  (fresh) => go("run/" + fresh.walkthrough.first),
+                )
+              }
+            />
             <a className="link" href="#home">
               View restaurants <ArrowRight size={16} />
             </a>
@@ -985,6 +1081,13 @@ function App() {
     return home();
   };
   const viewed = page === "receipt" && receipt ? slot(receipt.slotId)! : s;
+  const notice = orders.find(
+    (o) =>
+      o.status === "Cancelled" &&
+      !o.replacedBy &&
+      o.id !== receipt?.id &&
+      o.id !== draft,
+  );
   const change = menuItems.find((x) => "switch/" + x.id === modal);
   return (
     <>
@@ -996,7 +1099,7 @@ function App() {
           </a>
           <span className="campus row">
             <MapPin size={18} />
-            IIT Jodhpur
+            {current.campusName}
           </span>
           <span className="grow" />
           <a className="row my" href="#orders" aria-label="My Orders">
@@ -1029,7 +1132,15 @@ function App() {
               />
               Powered by Swiggy
             </span>
-            <small>Menu data only · Participation simulated</small>
+            <small>Saved MCP menu · Participation simulated</small>
+          </div>
+        )}
+        {notice && page !== "orders" && page !== "run" && (
+          <div role="alert" className="note between wrap cancellation">
+            <b>Pool cancelled · {stamp(slot(notice.slotId)!)} · ₹0 charged</b>
+            <a className="link" href={"#receipt/" + notice.id}>
+              Review recovery options →
+            </a>
           </div>
         )}
         <CartBusy.Provider value={busy}>{screen()}</CartBusy.Provider>
@@ -1100,6 +1211,7 @@ function App() {
               : "Live campus time. Jump to an event to pause the clock there."}
           </small>
           {jumps(viewed)}
+          {historyPicker(viewed)}
           {runLink(viewed)}
           <button className="link" onClick={() => setModal("help")}>
             Try the demo
@@ -1107,7 +1219,9 @@ function App() {
           <button
             className="btn outline"
             disabled={busy}
-            onClick={() => void mutate("reset", { walkthrough: true }, () => go("home"))}
+            onClick={() =>
+              void mutate("reset", { walkthrough: true }, () => go("home"))
+            }
           >
             Start Friday walkthrough
           </button>
@@ -1127,41 +1241,48 @@ function App() {
             proposed hostel-area pickup.
           </p>
           <p>
-            Both fees rise linearly with your food subtotal between{" "}
-            {money(current.deliveryPricing.baseThroughPaise)} and{" "}
-            {money(current.deliveryPricing.capAtPaise)}. We round to the nearest
-            rupee and keep the fee flat outside that range.
+            Delivery uses the one-way road distance from {current.cluster} to{" "}
+            {current.campusName}. Sharing a rider never changes your price.
           </p>
           <h3 className="row">
             <Users />
             Pooled delivery
           </h3>
           <p>
-            {deliveryPriceLabel(current.deliveryPricing, "pooled")}. A trip
-            confirms as soon as pooled food orders reach{" "}
-            {money(current.pooledMinimumPaise)}, even from one student. Delivery
-            fees and guaranteed orders are excluded. If the pool falls short two
-            hours before pickup, your order is cancelled at no charge.
+            {deliveryPriceLabel(current.deliveryPricing, "pooled")}. Pay 10% of
+            the guaranteed fee, with a ₹10 floor. A pool confirms as soon as
+            pooled food orders reach {money(current.pooledMinimumPaise)}, even
+            from one student. Delivery fees and guaranteed orders are excluded.
+            If the pool falls short two hours before pickup, your order is
+            cancelled at no charge. You have up to 30 minutes to switch to
+            guaranteed if space remains. You can also choose a later pool. Both
+            require your confirmation.
           </p>
           <h3 className="row">
             <ShieldCheck />
             Guaranteed delivery
           </h3>
           <p>
-            {deliveryPriceLabel(current.deliveryPricing, "guaranteed")}. Booking closes 90 minutes before pickup or when capacity runs out.
-            Once confirmed, your pickup is secure regardless of the pool.
+            {deliveryPriceLabel(current.deliveryPricing, "guaranteed")}. The
+            first 10 km cost ₹50, then ₹10 per extra km. Booking closes 90
+            minutes before pickup or when capacity runs out. Once confirmed,
+            your pickup is secure regardless of the pool.
           </p>
           <h3>Try the demo</h3>
-          <p>For three Friday pickups, choose Start Friday walkthrough in Demo controls.</p>
+          <p>
+            Choose Start Friday walkthrough in Demo controls for 25 Dec 2026 and
+            1 Jan 2027. Pool Confidence uses simulated history during the
+            walkthrough.
+          </p>
           <p>
             For {stamp(slot(state.walkthrough.first)!)}, order pizza as A and
             biryani as B, both pooled. Open Run fulfilment to advance to cutoff
             and pickup.
           </p>
           <p>
-            For {stamp(slot(state.walkthrough.second)!)}, pool as A and guarantee
-            as B. At cutoff, open A’s receipt and try a replacement for{" "}
-            {stamp(slot(state.walkthrough.replacement)!)}.
+            For {stamp(slot(state.walkthrough.second)!)}, pool the pizza as A
+            and guarantee the thali as B. At cutoff, open A’s receipt and try a
+            replacement for {stamp(slot(state.walkthrough.replacement)!)}.
           </p>
           <small>
             Seed orders, pricing and capacity are simulated. IIT Jodhpur · Food
